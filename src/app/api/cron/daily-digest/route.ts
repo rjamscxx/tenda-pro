@@ -6,6 +6,7 @@ import { isPro as isPremium } from '@/lib/plan'
 import { resend, FROM_EMAIL } from '@/lib/resend'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
 import { SITE_URL } from '@/lib/site'
+import { zonedParts, zonedMidnight } from '@/lib/tz'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -160,11 +161,12 @@ export async function GET(req: NextRequest) {
 
     const tz = row.tz || 'Asia/Manila'
     const now = new Date()
-    const nowLocal = new Date(now.toLocaleString('en-US', { timeZone: tz }))
-    const todayStart    = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate())
-    const tomorrowStart = new Date(todayStart); tomorrowStart.setDate(tomorrowStart.getDate() + 1)
-    const yesterdayStart = new Date(todayStart); yesterdayStart.setDate(yesterdayStart.getDate() - 1)
-    const monthStart    = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), 1)
+    // Real local-midnight instants at the venue (the server runs on UTC).
+    const nowParts      = zonedParts(now, tz)
+    const todayStart    = zonedMidnight(tz, nowParts.year, nowParts.month, nowParts.day)
+    const tomorrowStart = zonedMidnight(tz, nowParts.year, nowParts.month, nowParts.day + 1)
+    const yesterdayStart = zonedMidnight(tz, nowParts.year, nowParts.month, nowParts.day - 1)
+    const monthStart    = zonedMidnight(tz, nowParts.year, nowParts.month, 1)
     const todayStr      = todayStart.toLocaleDateString('en-CA', { timeZone: tz })
     const monthStartStr = monthStart.toLocaleDateString('en-CA', { timeZone: tz })
 

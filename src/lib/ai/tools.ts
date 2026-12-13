@@ -5,6 +5,7 @@ import {
   wasteLogs, employees, payrollRuns, payrollItems,
 } from '@/lib/db/schema'
 import { and, eq, gte, lt, lte, desc, sql, inArray } from 'drizzle-orm'
+import { zonedMidnight } from '@/lib/tz'
 
 // Tool definitions sent to Claude. Kept stable across requests so they
 // can sit inside the prompt cache. Date inputs are venue-local YYYY-MM-DD.
@@ -101,18 +102,20 @@ export const AI_TOOLS: Anthropic.Tool[] = [
 const fromCents = (cents: number) => Math.round(cents) / 100
 
 // Build an inclusive [start, endExclusive) range from venue-local YYYY-MM-DD strings
-// for use against the soldAt timestamp column.
-function dayRange(startStr: string, endStr: string) {
-  const startUtc = new Date(`${startStr}T00:00:00Z`)
-  const endUtcExclusive = new Date(`${endStr}T00:00:00Z`)
-  endUtcExclusive.setUTCDate(endUtcExclusive.getUTCDate() + 1)
+// for use against the soldAt timestamp column. The bounds are the venue's own
+// midnights, so "today" in Manila runs from 00:00 to 24:00 Manila time.
+function dayRange(startStr: string, endStr: string, tz = 'Asia/Manila') {
+  const [sy, sm, sd] = startStr.split('-').map(Number)
+  const [ey, em, ed] = endStr.split('-').map(Number)
+  const startUtc = zonedMidnight(tz, sy, sm - 1, sd)
+  const endUtcExclusive = zonedMidnight(tz, ey, em - 1, ed + 1)
   return { startUtc, endUtcExclusive }
 }
 
-interface ToolCtx { venueId: string }
+interface ToolCtx { venueId: string; tz?: string }
 
 async function getSalesSummary(ctx: ToolCtx, args: { start_date: string; end_date: string }) {
-  const { startUtc, endUtcExclusive } = dayRange(args.start_date, args.end_date)
+  const { startUtc, endUtcExclusive } = dayRange(args.start_date, args.end_date, ctx.tz)
 
   const [agg] = await db
     .select({
@@ -222,7 +225,7 @@ async function getDishMargins(ctx: ToolCtx) {
 }
 
 async function getTopDishes(ctx: ToolCtx, args: { start_date: string; end_date: string; limit?: number }) {
-  const { startUtc, endUtcExclusive } = dayRange(args.start_date, args.end_date)
+  const { startUtc, endUtcExclusive } = dayRange(args.start_date, args.end_date, ctx.tz)
   const limit = Math.min(Math.max(args.limit ?? 10, 1), 20)
 
   const rows = await db

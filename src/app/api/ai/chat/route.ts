@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
             const result = await runTool(
               block.name,
               block.input as Record<string, unknown>,
-              { venueId: venue.id },
+              { venueId: venue.id, tz: venue.timezone },
             )
             return {
               type: 'tool_result' as const,

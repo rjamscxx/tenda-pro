@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Payroll runs only accept employees from the same venue, and sales only accept dishes from the same venue.
 
 ### Fixed
+- Dashboard, the daily summary email and the AI assistant now count a day from midnight at the venue. Before, the server's UTC clock made Manila days start at 8 AM, so sales rung up before 8 counted toward the day before.
 - Deleting an ingredient that a recipe uses now says which dishes use it, instead of failing with a server error.
 - PayMongo live payments: webhooks signed in live mode (`li`) are now accepted. Before, only test-mode signatures passed, so real payments would not have upgraded anyone.
 - The PayMongo webhook applies each payment once, even when PayMongo sends it again, and an early renewal adds to the days already paid for instead of replacing them.
