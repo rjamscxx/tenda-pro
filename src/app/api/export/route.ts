@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { and, asc, eq, gte, lt, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { sales, saleItems, dishes, expenses, salePayments, dayCloses, users, saleReceipts } from '@/lib/db/schema'
+import { sales, saleItems, dishes, expenses, salePayments, dayCloses, users, saleReceipts, saleAdjustments } from '@/lib/db/schema'
 import { formatReceiptNo } from '@/lib/receipts'
+import { DISCOUNT_LABEL, type DiscountKind } from '@/lib/discounts'
 import { requireVenue } from '@/lib/queries/auth'
 import { canSeeFinancials } from '@/lib/permissions'
 import { isMissingTable } from '@/lib/queries/payments'
@@ -53,7 +54,7 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
 
   // Items and payment methods are read by the same date range with a join,
   // not by a long list of ids.
-  const [items, methods, people, receipts] = await Promise.all([
+  const [items, methods, people, receipts, adjustments] = await Promise.all([
     db.select({ saleId: saleItems.saleId, qty: saleItems.qty, name: dishes.name })
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
@@ -83,8 +84,25 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
         throw e
       }
     })(),
+    (async () => {
+      try {
+        return await db.select({
+          saleId: saleAdjustments.saleId, kind: saleAdjustments.kind,
+          regularDiscount: saleAdjustments.regularDiscount, statutoryDiscount: saleAdjustments.statutoryDiscount,
+          vatRemoved: saleAdjustments.vatRemoved, vatExemptSales: saleAdjustments.vatExemptSales,
+          serviceCharge: saleAdjustments.serviceCharge,
+          holderName: saleAdjustments.holderName, holderIdNumber: saleAdjustments.holderIdNumber,
+        }).from(saleAdjustments)
+          .innerJoin(sales, eq(sales.id, saleAdjustments.saleId))
+          .where(and(eq(sales.venueId, venue.id), gte(sales.soldAt, r.start), lt(sales.soldAt, r.end)))
+      } catch (e) {
+        if (isMissingTable(e)) return []
+        throw e
+      }
+    })(),
   ])
   const receiptBy = new Map(receipts.map(x => [x.saleId, x.number]))
+  const adjBy = new Map(adjustments.map(a => [a.saleId, a]))
 
   const itemsBy = new Map<string, string[]>()
   for (const i of items) {
@@ -105,8 +123,14 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
   }
   const names = new Map(people.map(p => [p.id, firstName(p.fullName, p.email)]))
 
-  const header = ['Date', 'Time', 'Receipt no.', 'Channel', 'Online', 'Customer', 'Items', 'Total (PHP)', 'Paid', 'Paid by', 'GCash ref', 'Rung up by', 'Note']
-  const body: CsvCell[][] = rows.map(s => [
+  // The senior and PWD columns are what a discount sales book needs. Only the
+  // owner can export, so the full ID number is included here.
+  const header = [
+    'Date', 'Time', 'Receipt no.', 'Channel', 'Online', 'Customer', 'Items',
+    'Discount type', 'Discount (PHP)', 'Service charge (PHP)', 'VAT-exempt sales (PHP)', 'Senior/PWD name', 'Senior/PWD ID no.',
+    'Total (PHP)', 'Paid', 'Paid by', 'GCash ref', 'Rung up by', 'Note',
+  ]
+  const body: CsvCell[][] = rows.map(s => { const a = adjBy.get(s.id); return [
     localDay(s.soldAt, tz),
     s.soldAt.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }),
     // Sales from before receipt numbering show their short id instead.
@@ -115,15 +139,21 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
     s.isOnline,
     s.customerName ?? '',
     (itemsBy.get(s.id) ?? []).join('; '),
+    a && a.kind !== 'none' ? DISCOUNT_LABEL[a.kind as DiscountKind] ?? a.kind : '',
+    a ? pesos(a.regularDiscount + a.statutoryDiscount + a.vatRemoved) : '',
+    a ? pesos(a.serviceCharge) : '',
+    a?.vatExemptSales ? pesos(a.vatExemptSales) : '',
+    a?.holderName ?? '',
+    a?.holderIdNumber ?? '',
     pesos(s.total),
     s.isPaid,
     s.isPaid ? paidBy(s.id) : '',
     s.paymentRef ?? '',
     s.userId ? names.get(s.userId) ?? '' : '',
     s.note ?? '',
-  ])
+  ] })
   const total = rows.reduce((t, s) => t + s.total, 0)
-  body.push([], ['Total', '', '', '', '', '', `${rows.length} sales`, pesos(total)])
+  body.push([], ['Total', '', '', '', '', '', `${rows.length} sales`, '', '', '', '', '', '', pesos(total)])
   return toCsv(header, body)
 }
 

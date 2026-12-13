@@ -6,6 +6,7 @@ import { requireVenue } from '@/lib/queries/auth'
 import Link from 'next/link'
 import POSClient from './POSClient'
 import { getBusinessProfile } from '@/lib/queries/receipts'
+import { adjustmentsReady } from '@/lib/queries/adjustments'
 
 export const revalidate = 30
 export const metadata = { title: 'POS — Tenda Pro' }
@@ -15,7 +16,7 @@ export default async function POSPage() {
   // Food cost only reaches the owner's browser.
   const showFin = canSeeFinancials(dbUser)
 
-  const [dishRows, [ingredientCount], profile] = await Promise.all([
+  const [dishRows, [ingredientCount], profile, statutoryReady] = await Promise.all([
     db.query.dishes.findMany({
       where: and(eq(dishes.venueId, venue.id), eq(dishes.isActive, true)),
       with: { recipeItems: { with: { ingredient: true } } },
@@ -23,6 +24,7 @@ export default async function POSPage() {
     }),
     db.select({ c: count() }).from(ingredients).where(eq(ingredients.venueId, venue.id)),
     getBusinessProfile(venue.id),
+    adjustmentsReady(),
   ])
 
   // No dishes yet — show a focused setup prompt instead of the empty POS
@@ -87,7 +89,7 @@ export default async function POSPage() {
 
   return (
     <div className="flex h-full">
-      <POSClient dishes={dishOptions} venueName={venue.name} vatRegistered={venue.vatRegistered} profile={profile ?? null} />
+      <POSClient dishes={dishOptions} venueName={venue.name} vatRegistered={venue.vatRegistered} profile={profile ?? null} statutoryReady={statutoryReady} />
     </div>
   )
 }

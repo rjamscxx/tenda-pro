@@ -3,9 +3,10 @@
 import { useEffect, useOptimistic, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
-import { logSale, updateSale, deleteSale, toggleSalePaid, settleAllUnpaid } from './actions'
+import { logSale, updateSale, deleteSale, toggleSalePaid, settleAllUnpaid, getReprint, type ReprintData } from './actions'
+import ReceiptSlip from '@/components/receipt/ReceiptSlip'
 import { confirmOnlineOrder, rejectOnlineOrder } from '@/app/m/[venueId]/actions'
-import { formatCurrency, parseCents } from '@/lib/utils'
+import { formatMoney as formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
 import ExportMenu from '@/components/ui/ExportMenu'
@@ -63,6 +64,8 @@ interface Sale {
   paymentMethod: PaymentMethod | null
   paidWith:     PaymentMethod[]   // every method on the bill, in the order paid
   receiptNo:    number | null
+  statutory:    { kind: 'senior' | 'pwd'; idTail: string } | null
+  adjusted:     boolean
   items:        SaleItem[]
 }
 
@@ -253,6 +256,21 @@ export default function SalesClient({
   const [open, setOpen]       = useState(() => searchParams.get('log') === '1')
   const [loading, setLoading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+  const [reprint, setReprint] = useState<ReprintData | null>(null)
+  const [reprintingId, setReprintingId] = useState<string | null>(null)
+
+  async function openReprint(id: string) {
+    setReprintingId(id)
+    try {
+      const r = await getReprint(id)
+      if (r.error || !r.data) toast(r.error ?? 'Couldn\u2019t load that receipt.', 'error')
+      else setReprint(r.data)
+    } catch {
+      toast('Couldn\u2019t load that receipt. Check your connection.', 'error')
+    } finally {
+      setReprintingId(null)
+    }
+  }
   const [, startTransition]   = useTransition()
 
   const [error, setError]             = useState('')
@@ -270,6 +288,10 @@ export default function SalesClient({
   // The sale being corrected, or null when the modal logs a new one.
   const [editing, setEditing]         = useState<Sale | null>(null)
   const editHasDeletedDish = !!editing && editing.items.some(i => !i.dishId)
+  // Items stay as logged when a dish is gone or the POS added a discount or
+  // service charge: re-adding the items would drop those from the total.
+  const editKeepsItems = editHasDeletedDish || !!editing?.adjusted
+  const editTotalLocked = !!editing?.statutory
   // The server loads only the chosen period. The chip switches at once while
   // the new period loads, then the server's answer takes over.
   const [period, setOptimisticPeriod] = useOptimistic<Period>(serverPeriod)
@@ -333,7 +355,7 @@ export default function SalesClient({
   }
 
   function openEdit(sale: Sale) {
-    const deletedDish = sale.items.some(i => !i.dishId)
+    const deletedDish = sale.items.some(i => !i.dishId) || sale.adjusted
     setEditing(sale)
     setChannel(sale.channel)
     setNote(sale.note ?? '')
@@ -377,7 +399,7 @@ export default function SalesClient({
     }
     const wasEdit = !!editing
     const result = editing
-      ? await updateSale(editing.id, { ...payload, keepItems: editHasDeletedDish })
+      ? await updateSale(editing.id, { ...payload, keepItems: editKeepsItems })
       : await logSale(payload)
     if (result?.error) { setError(result.error); setLoading(false); return }
     setOpen(false); resetModal(); setLoading(false)
@@ -650,6 +672,12 @@ export default function SalesClient({
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${CHANNEL_BADGE[sale.channel] ?? 'bg-surface-3 text-ink-3'}`}>
                       {CHANNELS.find(c => c.value === sale.channel)?.label ?? sale.channel}
                     </span>
+                    {sale.statutory && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-2 text-ink-2 border border-hair" title="20% discount with VAT exemption">
+                        {sale.statutory.kind === 'senior' ? 'Senior' : 'PWD'}
+                        {sale.statutory.idTail && <span className="font-mono font-medium text-ink-4">{sale.statutory.idTail}</span>}
+                      </span>
+                    )}
                     {sale.soldBy && (
                       <span className="text-xs text-ink-4">by {sale.soldBy}</span>
                     )}
@@ -718,6 +746,21 @@ export default function SalesClient({
                       {formatCurrency(sale.total)}
                     </span>
 
+                    {!(sale.isOnline && !paid) && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openReprint(sale.id) }}
+                        disabled={reprintingId === sale.id}
+                        className="transition-colors p-1 rounded-md text-ink-4 hover:text-ink hover:bg-surface-2 disabled:opacity-50"
+                        aria-label="Reprint receipt"
+                        title="Reprint receipt"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                          <path d="M4 5V1.5h6V5M4 10.5H2.5a1 1 0 01-1-1V6a1 1 0 011-1h9a1 1 0 011 1v3.5a1 1 0 01-1 1H10" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+                          <path d="M4 8.5h6v4H4z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+                        </svg>
+                      </button>
+                    )}
                     {isOwner && !sale.isOnline && (
                       <button
                         type="button"
@@ -825,9 +868,16 @@ export default function SalesClient({
       >
         <form onSubmit={handleSubmit} className="space-y-4">
 
-          {editHasDeletedDish ? (
+          {editing?.statutory ? (
+            <p className="text-xs text-ink-3 rounded-lg bg-surface-2 border border-hair px-3 py-2">
+              This sale has a {editing.statutory.kind === 'senior' ? 'senior citizen' : 'PWD'} discount, so its items and amount stay as rung up. You can change the channel, note and paid status. To change the amount, delete it and ring it up again on the POS.
+            </p>
+          ) : editKeepsItems ? (
             <p className="text-xs text-ink-4 rounded-lg bg-surface-2 border border-hair px-3 py-2">
-              A dish on this sale was removed from the menu, so its items stay as logged. You can change the total, channel, note and paid status.
+              {editHasDeletedDish
+                ? 'A dish on this sale was removed from the menu, so its items stay as logged.'
+                : 'This sale had a discount or service charge on the POS, so its items stay as rung up. Changing the total removes that breakdown.'}
+              {' '}You can change the total, channel, note and paid status.
             </p>
           ) : (
           <div className="flex rounded-lg overflow-hidden border border-hair bg-surface-2 p-0.5 gap-0.5">
@@ -847,7 +897,7 @@ export default function SalesClient({
             </button>
           </div>
           )}
-          {editing && !editHasDeletedDish && mode === 'manual' && editing.items.length > 0 && (
+          {editing && !editKeepsItems && mode === 'manual' && editing.items.length > 0 && (
             <p className="text-xs text-ink-4">Saving a total in place of items removes the item list and puts its stock back.</p>
           )}
 
@@ -921,7 +971,8 @@ export default function SalesClient({
               <input
                 type="number" min="0" step="0.01" required={mode === 'manual'}
                 value={manualTotal} onChange={e => setManualTotal(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg bg-canvas border border-hair text-ink text-sm tabular"
+                disabled={editTotalLocked}
+                className="w-full px-3 py-2.5 rounded-lg bg-canvas border border-hair text-ink text-sm tabular disabled:opacity-60"
                 placeholder="0.00"
               />
             </div>
@@ -995,6 +1046,56 @@ export default function SalesClient({
             {loading ? 'Saving…' : `${editing ? 'Save changes' : 'Save sale'}${mode === 'items' && orderTotal > 0 ? ` · ${formatCurrency(orderTotal)}` : ''}`}
           </button>
         </form>
+      </Modal>
+
+      {/* ── Reprint Modal ───────────────────────────────────────────────────── */}
+      <Modal
+        open={!!reprint}
+        onClose={() => setReprint(null)}
+        title="Reprint receipt"
+        icon={
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M4 5V1.5h6V5M4 10.5H2.5a1 1 0 01-1-1V6a1 1 0 011-1h9a1 1 0 011 1v3.5a1 1 0 01-1 1H10" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+            <path d="M4 8.5h6v4H4z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+          </svg>
+        }
+      >
+        {reprint && (
+          <>
+            <ReceiptSlip
+              data={{
+                receiptNo:    reprint.receiptNo,
+                soldAt:       new Date(reprint.soldAt),
+                channelLabel: CHANNELS.find(c => c.value === reprint.channel)?.label ?? reprint.channel,
+                note:         reprint.note ?? undefined,
+                customerName: reprint.customerName ?? undefined,
+                items:        reprint.items,
+                bill:         reprint.bill,
+                total:        reprint.total,
+                payments:     reprint.payments,
+                reprintedAt:  new Date(reprint.reprintedAt),
+              }}
+              venueName={reprint.venueName}
+              vatRegistered={reprint.vatRegistered}
+              profile={reprint.profile}
+            />
+            <p className="text-xs text-ink-4 mt-3">This copy is marked as a reprint, and the reprint is noted in the activity log.</p>
+            <div className="flex gap-2 pt-4 mt-1">
+              <button onClick={() => setReprint(null)} className="flex-1 py-2 btn-secondary rounded-lg text-sm">
+                Close
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-2 btn-primary rounded-lg text-sm flex items-center justify-center gap-2"
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <path d="M3.5 5V2h7v3M3.5 10.5H2A.5.5 0 011.5 10V5.5A.5.5 0 012 5h10a.5.5 0 01.5.5V10a.5.5 0 01-.5.5h-1.5M3.5 8.5h7V12h-7V8.5z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+                Print
+              </button>
+            </div>
+          </>
+        )}
       </Modal>
     </>
   )

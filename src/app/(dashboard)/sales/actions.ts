@@ -9,9 +9,12 @@ import { canSeeFinancials, ownerOnlyError } from '@/lib/permissions'
 import { ingredientUsage, netStockChange, recipeCostByDish } from '@/lib/stock'
 import { z } from 'zod'
 import { PAYMENT_METHODS, MAX_SPLIT, checkSplit, refitSplit, type PaymentMethod, type PaymentPart } from '@/lib/payments'
-import { issueReceipt, voidReceipt } from '@/lib/queries/receipts'
+import { issueReceipt, voidReceipt, receiptNumbersFor, getBusinessProfile } from '@/lib/queries/receipts'
+import type { BusinessProfile } from '@/lib/receipts'
 import { recordPayment, clearPayments, isMissingTable } from '@/lib/queries/payments'
 import { salePayments } from '@/lib/db/schema'
+import { computeBill, isStatutory, MAX_DINERS, type Bill, type DiscountInput } from '@/lib/discounts'
+import { adjustmentOf, adjustmentsReady, dropAdjustment, saveAdjustment } from '@/lib/queries/adjustments'
 
 const MAX_LINES = 100
 
@@ -36,7 +39,26 @@ const SaleSchema = z.object({
     method: z.enum(PAYMENT_METHODS),
     amount: z.number().int(),
   })).max(MAX_SPLIT).optional(),
+  // How the POS reached the total. When sent, the server works the total out
+  // again from the items and saves the breakdown for the receipt.
+  bill:          z.object({
+    discount: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('none') }),
+      z.object({ kind: z.literal('regular'), percent: z.number().min(0).max(100).optional(), amount: z.number().int().min(0).optional() }),
+      z.object({ kind: z.enum(['senior', 'pwd']), qualified: z.number().int().min(1).max(MAX_DINERS), diners: z.number().int().min(1).max(MAX_DINERS) }),
+    ]),
+    servicePercent: z.number().min(0).max(30).optional(),
+    holderName:     z.string().trim().max(80).optional(),
+    holderIdNumber: z.string().trim().max(40).optional(),
+  }).optional(),
 })
+
+export interface BillSpec {
+  discount: DiscountInput
+  servicePercent?: number
+  holderName?: string
+  holderIdNumber?: string
+}
 
 interface OrderItem {
   dishId: string
@@ -55,6 +77,7 @@ interface SaleInput {
   sendToKitchen?: boolean // POS sets true for dine_in/takeout — surfaces on /kds
   paymentMethod?: PaymentMethod // how a paid sale was paid; defaults to cash
   payments?: PaymentPart[]      // a split bill; overrides paymentMethod
+  bill?: BillSpec               // the POS's discount and service charge
 }
 
 export async function logSale(raw: SaleInput): Promise<{ error?: string; saleId?: string; receiptNo?: number | null }> {
@@ -63,6 +86,23 @@ export async function logSale(raw: SaleInput): Promise<{ error?: string; saleId?
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the sale and try again.' }
   const input = parsed.data
   const paid = input.isPaid ?? true
+
+  // Work the total out again from the items, so the saved total and any
+  // senior or PWD discount never rest on the number the page sent.
+  let bill: Bill | null = null
+  if (input.bill) {
+    const spec = input.bill
+    if (isStatutory(spec.discount.kind)) {
+      if (!spec.holderName || !spec.holderIdNumber) return { error: 'Enter the name and ID number on the senior citizen or PWD ID.' }
+      if (!(await adjustmentsReady())) return { error: 'Senior and PWD discounts need a quick database update first. Run npm run db:apply-manual once.' }
+    }
+    const subtotal = input.items.reduce((t, i) => t + i.qty * i.unitPrice, 0)
+    const computed = computeBill({ subtotal, vatRegistered: venue.vatRegistered, discount: spec.discount, servicePercent: spec.servicePercent })
+    if ('error' in computed) return { error: computed.error }
+    if (computed.total !== input.total) return { error: 'The total changed while you were ringing this up. Check the order and charge again.' }
+    if (computed.total <= 0) return { error: 'Enter a valid amount.' }
+    bill = computed
+  }
 
   let parts: PaymentPart[] = [{ method: input.paymentMethod ?? 'cash', amount: input.total }]
   if (paid && input.payments && input.payments.length > 0) {
@@ -74,9 +114,17 @@ export async function logSale(raw: SaleInput): Promise<{ error?: string; saleId?
   // Only dishes from this venue can be sold here.
   if (input.items.length > 0) {
     const ids = [...new Set(input.items.map(i => i.dishId))]
-    const owned = await db.select({ id: dishes.id }).from(dishes)
+    const owned = await db.select({ id: dishes.id, price: dishes.price }).from(dishes)
       .where(and(eq(dishes.venueId, venue.id), inArray(dishes.id, ids)))
     if (owned.length !== ids.length) return { error: 'One of those dishes was not found. Refresh and try again.' }
+    // The POS rings up menu prices, so a POS sale must match them. (The Sales
+    // form lets the owner log a past sale at the price charged then.)
+    if (bill) {
+      const price = new Map(owned.map(d => [d.id, d.price]))
+      if (input.items.some(i => price.get(i.dishId) !== i.unitPrice)) {
+        return { error: 'A menu price changed while you were ringing this up. Refresh the POS and charge again.' }
+      }
+    }
   }
 
   const saved = await db.transaction(async tx => {
@@ -104,6 +152,18 @@ export async function logSale(raw: SaleInput): Promise<{ error?: string; saleId?
     }
 
     const receiptNo = await issueReceipt(tx, venue.id, saleRow.id)
+
+    if (bill) {
+      const statutory = isStatutory(bill.kind)
+      const saved = await saveAdjustment(tx, {
+        venueId: venue.id, saleId: saleRow.id, bill,
+        holderName: statutory ? input.bill?.holderName : null,
+        holderIdNumber: statutory ? input.bill?.holderIdNumber : null,
+      })
+      // A senior or PWD sale must keep its ID record; the check above makes
+      // this unreachable unless the table vanished mid-sale.
+      if (!saved && statutory) throw new Error('sale_adjustments missing')
+    }
 
     if (input.items.length > 0) {
       const costs = await recipeCostByDish(tx, input.items.map(i => i.dishId))
@@ -230,6 +290,13 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
     if (!sale) return { error: 'Sale not found. It may have been deleted.' }
     if (sale.isOnline) return { error: 'Online orders change only through Confirm or Reject.' }
 
+    // The discount and VAT on a senior or PWD sale were worked out from its
+    // items, so changing the items or the amount would leave them wrong.
+    const adj = await adjustmentOf(tx, saleId)
+    if (adj && isStatutory(adj.kind as Bill['kind']) && (input.total !== sale.total || !input.keepItems)) {
+      return { error: 'This sale has a senior or PWD discount. To change the amount, delete it and ring it up again on the POS.' }
+    }
+
     const oldItems = await tx
       .select({ dishId: saleItems.dishId, qty: saleItems.qty, unitCost: saleItems.unitCost })
       .from(saleItems)
@@ -265,6 +332,9 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
         })))
       }
     }
+
+    // A plain discount or service charge no longer explains a new total.
+    if (adj && !isStatutory(adj.kind as Bill['kind']) && input.total !== sale.total) await dropAdjustment(tx, saleId)
 
     await tx.update(sales).set({
       channel: input.channel,
@@ -409,4 +479,74 @@ export async function deleteSale(saleId: string) {
   revalidatePath('/sales')
   revalidatePath('/inventory')
   revalidatePath('/dashboard')
+}
+
+export interface ReprintData {
+  receiptNo: number | null
+  soldAt: string
+  channel: string
+  note: string | null
+  customerName: string | null
+  total: number
+  items: { key: string; name: string; qty: number; unitPrice: number }[]
+  payments: PaymentPart[]
+  bill: {
+    kind: Bill['kind']; subtotal: number; regularDiscount: number; vatRemoved: number; statutoryDiscount: number
+    vatExemptSales: number; serviceCharge: number; qualified: number; diners: number
+    holderName: string | null; holderIdNumber: string | null
+  } | null
+  venueName: string
+  vatRegistered: boolean
+  profile: BusinessProfile | null
+  reprintedAt: string
+}
+
+/**
+ * Everything needed to print a copy of a past sale's receipt, marked as a
+ * reprint. Each reprint is written to the audit log, so the owner can see
+ * who printed copies and when.
+ */
+export async function getReprint(saleId: string): Promise<{ error?: string; data?: ReprintData }> {
+  const { venue, dbUser } = await requireVenue()
+  if (!z.string().uuid().safeParse(saleId).success) return { error: 'Sale not found.' }
+  const [sale] = await db.select().from(sales).where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id))).limit(1)
+  if (!sale) return { error: 'Sale not found. It may have been deleted.' }
+  if (sale.isOnline && !sale.isPaid) return { error: 'This online order isn’t confirmed yet, so it has no receipt.' }
+
+  const [items, pays, numbers, adj, profile] = await Promise.all([
+    db.select({ id: saleItems.id, name: dishes.name, qty: saleItems.qty, unitPrice: saleItems.unitPrice })
+      .from(saleItems).leftJoin(dishes, eq(dishes.id, saleItems.dishId)).where(eq(saleItems.saleId, saleId)),
+    db.transaction(tx => paymentsOf(tx, saleId)),
+    receiptNumbersFor(venue.id, [saleId]),
+    db.transaction(tx => adjustmentOf(tx, saleId)),
+    getBusinessProfile(venue.id),
+  ])
+
+  await db.insert(auditLogs).values({
+    venueId: venue.id, userId: dbUser.id, action: 'receipt.reprinted', tableName: 'sales', recordId: saleId,
+    oldData: null, newData: { receiptNo: numbers.get(saleId) ?? null },
+  })
+
+  return {
+    data: {
+      receiptNo: numbers.get(saleId) ?? null,
+      soldAt: sale.soldAt.toISOString(),
+      channel: sale.channel,
+      note: sale.note,
+      customerName: sale.customerName,
+      total: sale.total,
+      items: items.map(i => ({ key: i.id, name: i.name ?? 'Removed dish', qty: i.qty, unitPrice: i.unitPrice })),
+      payments: sale.isPaid ? pays.map(p => ({ method: p.method, amount: p.amount })) : [],
+      bill: adj && {
+        kind: adj.kind as Bill['kind'], subtotal: adj.subtotal, regularDiscount: adj.regularDiscount,
+        vatRemoved: adj.vatRemoved, statutoryDiscount: adj.statutoryDiscount, vatExemptSales: adj.vatExemptSales,
+        serviceCharge: adj.serviceCharge, qualified: adj.qualified, diners: adj.diners,
+        holderName: adj.holderName, holderIdNumber: adj.holderIdNumber,
+      },
+      venueName: venue.name,
+      vatRegistered: venue.vatRegistered,
+      profile: profile ?? null,
+      reprintedAt: new Date().toISOString(),
+    },
+  }
 }

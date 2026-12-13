@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, text, integer, numeric,
-  boolean, timestamp, date, jsonb, index, unique,
+  boolean, timestamp, date, jsonb, index, unique, check,
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 
@@ -262,6 +262,29 @@ export const saleReceipts = pgTable('sale_receipts', {
   unique('sale_receipts_venue_number_unique').on(t.venueId, t.number),
   unique('sale_receipts_sale_unique').on(t.saleId),
   index('sale_receipts_venue_issued_idx').on(t.venueId, t.issuedAt),
+])
+
+// How a sale's total was reached: its discount (plain, senior citizen or PWD)
+// and service charge. Senior and PWD sales keep the holder's name and ID
+// number, which the BIR asks the business to record. One row per sale.
+export const saleAdjustments = pgTable('sale_adjustments', {
+  saleId:            uuid('sale_id').primaryKey().references(() => sales.id, { onDelete: 'cascade' }),
+  venueId:           uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  kind:              text('kind').notNull(),              // 'regular' | 'senior' | 'pwd' | 'none'
+  subtotal:          integer('subtotal').notNull(),       // cents, items before anything
+  regularDiscount:   integer('regular_discount').notNull().default(0),
+  vatRemoved:        integer('vat_removed').notNull().default(0),
+  statutoryDiscount: integer('statutory_discount').notNull().default(0),
+  vatExemptSales:    integer('vat_exempt_sales').notNull().default(0),
+  serviceCharge:     integer('service_charge').notNull().default(0),
+  qualified:         integer('qualified').notNull().default(0),
+  diners:            integer('diners').notNull().default(0),
+  holderName:        text('holder_name'),
+  holderIdNumber:    text('holder_id_number'),
+  createdAt:         timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('sale_adjustments_venue_idx').on(t.venueId),
+  check('sale_adjustments_kind_check', sql`${t.kind} in ('none', 'regular', 'senior', 'pwd')`),
 ])
 
 // What the owner wants printed at the top of receipts and the Z-reading.

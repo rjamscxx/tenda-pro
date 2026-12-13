@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
 import { updateVenue, updateProfile, updateOnlineOrdering, downgradeTofree, deleteAccount, startTrial, activateSubscriptionRequest, rejectSubscriptionRequest, adjustSubscriptionDays } from './actions'
 import InstallButton from '@/components/layout/InstallButton'
+import { formatReceiptNo } from '@/lib/receipts'
 import QRModal from '@/app/(dashboard)/menu/QRModal'
 
 // ── Theme picker ──────────────────────────────────────────────────────────────
@@ -198,6 +199,9 @@ const ACTION_LABEL: Record<string, string> = {
   'dish.created':    'Added dish',
   'dish.deleted':    'Deleted dish',
   'sale.created':    'Recorded sale',
+  'sale.updated':    'Edited sale',
+  'expense.updated': 'Edited expense',
+  'receipt.reprinted': 'Reprinted receipt',
 }
 
 function activitySummary(entry: ActivityEntry): string {
@@ -211,6 +215,9 @@ function activitySummary(entry: ActivityEntry): string {
   }
   if (entry.tableName === 'dishes') {
     return `${label}: ${d.name ?? ''}`
+  }
+  if (entry.action === 'receipt.reprinted' && typeof d.receiptNo === 'number') {
+    return `${label} No. ${formatReceiptNo(d.receiptNo)}`
   }
   return label
 }

@@ -7,6 +7,8 @@ import { zonedParts, zonedMidnight } from '@/lib/tz'
 import { teamNames } from '@/lib/queries/team'
 import { methodsForSales } from '@/lib/queries/payments'
 import { receiptNumbersFor } from '@/lib/queries/receipts'
+import { adjustmentsFor } from '@/lib/queries/adjustments'
+import { isStatutory, maskId, type DiscountKind } from '@/lib/discounts'
 import SalesClient from './SalesClient'
 
 export const metadata = { title: 'Sales — Tenda Pro' }
@@ -133,9 +135,10 @@ export default async function SalesPage({
         .where(inArray(saleItems.saleId, salesRows.map(s => s.id)))
     : []
   // How each listed sale was paid, for the small method pill on paid rows.
-  const [methodsBySale, receiptBySale] = await Promise.all([
+  const [methodsBySale, receiptBySale, adjBySale] = await Promise.all([
     methodsForSales(venue.id, salesRows.map(s => s.id)),
     receiptNumbersFor(venue.id, salesRows.map(s => s.id)),
+    adjustmentsFor(venue.id, salesRows.map(s => s.id)),
   ])
   const itemsBySale = new Map<string, typeof itemRows>()
   for (const row of itemRows) {
@@ -158,6 +161,18 @@ export default async function SalesPage({
       paymentMethod: methodsBySale.get(s.id)?.[0] ?? null,
       paidWith:     methodsBySale.get(s.id) ?? [],
       receiptNo:    receiptBySale.get(s.id) ?? null,
+      // A POS discount or service charge: editing keeps the items as rung up.
+      adjusted:     (() => {
+        const a = adjBySale.get(s.id)
+        return !!a && (a.regularDiscount + a.statutoryDiscount + a.vatRemoved + a.serviceCharge) > 0
+      })(),
+      // Senior or PWD sales show the ID's last four digits only.
+      statutory:    (() => {
+        const a = adjBySale.get(s.id)
+        return a && isStatutory(a.kind as DiscountKind)
+          ? { kind: a.kind as 'senior' | 'pwd', idTail: maskId(a.holderIdNumber) }
+          : null
+      })(),
       items: items.map(i => ({
         id:        i.itemId,
         dishId:    i.dishId,

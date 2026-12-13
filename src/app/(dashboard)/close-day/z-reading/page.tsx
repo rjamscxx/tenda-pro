@@ -5,7 +5,7 @@ import { canSeeFinancials } from '@/lib/permissions'
 import { getZReading, isZDate } from '@/lib/queries/zReading'
 import { getBusinessProfile } from '@/lib/queries/receipts'
 import { manilaDayBounds } from '@/lib/queries/dayClose'
-import { formatCurrency } from '@/lib/utils'
+import { formatCurrencyExact as formatCurrency } from '@/lib/utils'
 import { formatReceiptNo, receiptTitle } from '@/lib/receipts'
 import { PAYMENT_LABEL, PAYMENT_METHODS } from '@/lib/payments'
 import { drawerCheck } from '@/lib/payments'
@@ -59,6 +59,7 @@ export default async function ZReadingPage({ searchParams }: { searchParams: Pro
   const drawer = z.close ? drawerCheck({
     openingFloat: z.close.openingFloat, cashSales: z.close.cashSales, cashOut: z.close.cashOut, counted: z.close.countedCash,
   }) : null
+  const adj = z.adjustments
   const methods = z.payments ? PAYMENT_METHODS.filter(m => z.payments![m] > 0) : []
   const paidTotal = z.payments ? PAYMENT_METHODS.reduce((t, m) => t + z.payments![m], 0) : 0
 
@@ -127,11 +128,32 @@ export default async function ZReadingPage({ searchParams }: { searchParams: Pro
             <>
               <Row label="VATable sales" value={formatCurrency(z.vat.vatable)} muted />
               <Row label="VAT (12%)" value={formatCurrency(z.vat.vat)} muted />
+              {z.vat.exempt > 0 && <Row label="VAT-exempt sales" value={formatCurrency(z.vat.exempt)} muted />}
             </>
           ) : (
             <Row label="Non-VAT sales" value={formatCurrency(z.vat.nonVat)} muted />
           )}
         </Block>
+
+        {adj && (adj.senior.count + adj.pwd.count + adj.regular.count + adj.service.count) > 0 && (
+          <Block title="Discounts and charges">
+            {adj.senior.count > 0 && (
+              <Row label={`Senior citizen (${adj.senior.count})`} value={`−${formatCurrency(adj.senior.total)}`} />
+            )}
+            {adj.pwd.count > 0 && (
+              <Row label={`PWD (${adj.pwd.count})`} value={`−${formatCurrency(adj.pwd.total)}`} />
+            )}
+            {venue.vatRegistered && adj.senior.vatRemoved + adj.pwd.vatRemoved > 0 && (
+              <Row label="of which VAT removed" value={formatCurrency(adj.senior.vatRemoved + adj.pwd.vatRemoved)} muted />
+            )}
+            {adj.regular.count > 0 && (
+              <Row label={`Other discounts (${adj.regular.count})`} value={`−${formatCurrency(adj.regular.total)}`} />
+            )}
+            {adj.service.count > 0 && (
+              <Row label={`Service charge (${adj.service.count})`} value={formatCurrency(adj.service.total)} />
+            )}
+          </Block>
+        )}
 
         {z.byChannel.length > 0 && (
           <Block title="By channel">

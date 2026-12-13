@@ -21,9 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Z-reading (owner only): a printable end-of-day report from Close Day with the first and last receipt number, gross sales, voids, net sales, VAT, sales by channel, money in by method, unpaid tabs, the drawer count and the running grand total. Pick any past day from the date box.
 - The sample business now has receipt numbers for every sale and sample receipt details.
 - Receipt numbers, voids and receipt details need `npm run db:apply-manual` once for the new tables (0016; the same run also covers 0014 and 0015). Until then sales save as before, just without a number.
+- Senior citizen and PWD discount on the POS: pick Senior or PWD, type the name and ID number, and say how many of the diners hold the card. The 20% comes off their share of the bill, and for a VAT-registered business the 12% VAT comes off that share first. It can't be combined with another discount. The receipt shows the VAT taken off, the 20% discount, VAT-exempt sales, the cardholder's name and ID, and a signature line.
+- Reprint any receipt from the Sales page with the new printer button. The copy says REPRINT with the time, and each reprint is noted in the activity log in Settings.
+- The Z-reading lists senior citizen, PWD and other discounts, service charges and VAT-exempt sales for the day, and the VAT lines leave out the exempt share.
+- The sales export adds the discount type, discount, service charge, VAT-exempt amount and the senior or PWD name and ID number for each sale.
+- Senior and PWD sales show a Senior or PWD pill with the last four characters of the ID in the Sales list.
+- Senior and PWD discounts need `npm run db:apply-manual` once for the new sale_adjustments table (0017; the same run covers 0014 to 0016). Until then the Senior and PWD buttons stay switched off, and other discounts and service charges work as before.
 - The sidebar shows how many ingredients are at or below their low-stock level next to Inventory.
 
 ### Changed
+- Receipts and the Z-reading show centavos (₱62.50), and the POS and Sales list show them whenever a total isn't whole pesos, so a senior or PWD bill adds up exactly.
+- A senior or PWD sale's amount can't be edited afterwards, because the discount and the VAT split depend on it. Delete it and ring it up again instead. Other fields can still be edited.
 - The receipt no longer prints "Official Receipt" with a made-up number. A slip from an app without a BIR permit can't be an official receipt, so the title now follows the PTU number in Settings.
 - The AI chat bubble no longer shows on the POS and kitchen screens, where it sat on the Charge button.
 - Dishes switched off the menu show "Off menu" and fade in the list instead of saying "Available". The sold-out pill reads "Sold out today" and Available is green.
@@ -33,9 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Employees status pill fits its text, and Settings sits in the middle of the page.
 
 ### Fixed
+- Editing a POS sale that had a discount or service charge no longer resets its total to the items' full price. Its items stay as rung up, and only the total, channel, note and paid status can change.
 - Two people confirming the same online order at once could record its payment twice. The order is now locked while it is confirmed.
 
 ### Security
+- The POS total is now worked out again on the server from the dishes' prices, the discount and the service charge, and a sale whose total doesn't match is refused. Before, the server took the total the browser sent.
 - Deleting the account also removes the staff sign-ins on it, so a former staff member can't sign in to an empty account.
 - The close-out email and the daily digest escape customer, dish and vendor names, so a name typed on the public online menu can't add links or markup to the owner's email.
 - Rejecting an online order is owner only, like deleting a sale. Staff still confirm orders.
