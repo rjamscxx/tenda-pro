@@ -30,6 +30,23 @@ re-running on a partially-set-up DB is safe.
    invites a teammate by email), with RLS on and no public policies. Drizzle's
    `0006_staff_invites` creates the same table with `IF NOT EXISTS`, so either
    can run first.
+5. `0015_payments_and_day_closes.sql` — `sale_payments` (how each sale was
+   paid) and `day_closes` (the daily cash drawer count), with RLS. Drizzle's
+   `0007_payments_and_day_closes` creates the same tables with `IF NOT EXISTS`.
+   The app keeps working before this runs; payment methods just aren't saved
+   and Close Day asks for this update before it saves a count.
+6. `0016_receipts_and_business_profile.sql` — `receipt_counters` and
+   `sale_receipts` (receipt numbers in order with no gaps, and voids) and
+   `business_profiles` (registered name, TIN, address, PTU number for
+   receipts), with RLS. Drizzle's `0008_receipts_and_business_profile` creates
+   the same tables with `IF NOT EXISTS`. Before this runs, sales save without
+   a number and the Z-reading shows no receipt range.
+7. `0017_sale_adjustments.sql` — `sale_adjustments` (each sale's discount,
+   senior citizen or PWD discount with the holder's name and ID number, and
+   service charge), with RLS. Drizzle's `0009_sale_adjustments` creates the
+   same table with `IF NOT EXISTS`. Before this runs, sales still save with the
+   right total, but the POS won't take a senior or PWD discount (it needs the
+   ID number kept) and reprints show one adjustment line.
 
 ## Fresh-install setup
 

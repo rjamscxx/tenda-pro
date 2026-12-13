@@ -6,6 +6,9 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { revalidatePath } from 'next/cache'
 import { ingredientUsage } from '@/lib/stock'
+import { recordPayment } from '@/lib/queries/payments'
+import { issueReceipt } from '@/lib/queries/receipts'
+import { ownerOnlyError } from '@/lib/permissions'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -120,19 +123,21 @@ export async function createOnlineOrder(venueId: string, input: OnlineOrderInput
 }
 
 /**
- * OWNER ONLY. Confirms a pending online order after the GCash payment is
- * verified: marks it paid, sends it to the kitchen, and deducts ingredient
- * stock (the same way logSale does). Scoped to the owner's venue.
+ * Confirms a pending online order after the GCash payment is verified: marks
+ * it paid (as a GCash payment), sends it to the kitchen, and deducts
+ * ingredient stock (the same way logSale does). Owner or staff, since the
+ * cashier is often the one watching orders. Scoped to the venue.
  */
 export async function confirmOnlineOrder(saleId: string): Promise<{ ok: boolean; error?: string }> {
   if (!UUID_RE.test(saleId)) return { ok: false, error: 'Invalid order.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
 
   const confirm = db.transaction(async tx => {
-    const [order] = await tx.select({ id: sales.id })
+    const [order] = await tx.select({ id: sales.id, total: sales.total })
       .from(sales)
       .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id), eq(sales.isOnline, true), eq(sales.isPaid, false)))
       .limit(1)
+      .for('update') // two taps on Confirm can't both take stock out
     if (!order) throw new Error('not_found')
 
     const items = await tx.select({ dishId: saleItems.dishId, qty: saleItems.qty })
@@ -141,6 +146,11 @@ export async function confirmOnlineOrder(saleId: string): Promise<{ ok: boolean;
     await tx.update(sales)
       .set({ isPaid: true, kitchenStatus: 'new' })
       .where(eq(sales.id, saleId))
+
+    // Online orders are paid by GCash before the owner confirms them.
+    await recordPayment(tx, { venueId: venue.id, saleId, method: 'gcash', amount: order.total, userId: dbUser.id })
+    // The order becomes a sale now, so this is when it gets its receipt number.
+    await issueReceipt(tx, venue.id, saleId)
 
     const deductions = await ingredientUsage(tx, items)
     for (const [ingredientId, deduction] of deductions) {
@@ -163,10 +173,13 @@ export async function confirmOnlineOrder(saleId: string): Promise<{ ok: boolean;
   return { ok: true }
 }
 
-/** OWNER ONLY. Rejects/voids a pending online order (no stock was deducted). */
+/** Owner only. Rejects/voids a pending online order (no stock was deducted). */
 export async function rejectOnlineOrder(saleId: string): Promise<{ ok: boolean; error?: string }> {
   if (!UUID_RE.test(saleId)) return { ok: false, error: 'Invalid order.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  // Rejecting deletes the order, so it's the owner's call, like deleting a sale.
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { ok: false, error: ownerErr }
   await db.delete(sales)
     .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id), eq(sales.isOnline, true), eq(sales.isPaid, false)))
   revalidatePath('/sales'); revalidatePath('/dashboard')

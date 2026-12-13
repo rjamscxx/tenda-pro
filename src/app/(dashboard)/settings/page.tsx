@@ -7,6 +7,8 @@ import { eq, desc, and, isNull, isNotNull } from 'drizzle-orm'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isAdmin as checkIsAdmin } from '@/lib/admin'
 import SettingsClient from './SettingsClient'
+import ReceiptDetailsCard from './ReceiptDetailsCard'
+import { getBusinessProfile } from '@/lib/queries/receipts'
 
 export const metadata = { title: 'Settings — Tenda Pro' }
 
@@ -40,7 +42,7 @@ export default async function SettingsPage() {
   const isAdmin = checkIsAdmin(authUser)
   const owner = dbUser.role === 'owner'
 
-  const [recentActivity, subRequests, subscribedAccounts] = await Promise.all([
+  const [recentActivity, subRequests, subscribedAccounts, businessProfile] = await Promise.all([
     !owner ? Promise.resolve([]) : db.select({
       id: auditLogs.id,
       action: auditLogs.action,
@@ -93,6 +95,7 @@ export default async function SettingsPage() {
             planExpiresAt: r.planExpiresAt!.toISOString(),
           } satisfies SubscribedAccount)))
       : Promise.resolve([]),
+    owner ? getBusinessProfile(venue.id) : Promise.resolve(null),
   ])
 
   return (
@@ -142,6 +145,13 @@ export default async function SettingsPage() {
         }))}
         isAdmin={isAdmin}
         isOwner={owner}
+        receiptDetails={owner ? (
+          <ReceiptDetailsCard
+            profile={businessProfile ?? null}
+            ready={businessProfile !== undefined}
+            vatRegistered={venue.vatRegistered}
+          />
+        ) : null}
         subscribedAccounts={subscribedAccounts}
         subscriptionRequests={subRequests.map(r => ({
           id: r.id,

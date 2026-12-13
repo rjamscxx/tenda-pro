@@ -3,12 +3,20 @@
 import { useEffect, useOptimistic, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
-import { logSale, updateSale, deleteSale, toggleSalePaid, settleAllUnpaid } from './actions'
+import { logSale, updateSale, deleteSale, toggleSalePaid, settleAllUnpaid, getReprint, type ReprintData } from './actions'
+import ReceiptSlip from '@/components/receipt/ReceiptSlip'
 import { confirmOnlineOrder, rejectOnlineOrder } from '@/app/m/[venueId]/actions'
-import { formatCurrency, parseCents } from '@/lib/utils'
+import { formatMoney as formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import ExportMenu from '@/components/ui/ExportMenu'
 import { useIsOwner } from '@/components/ui/Role'
+import { formatReceiptNo } from '@/lib/receipts'
+import { PAYMENT_LABEL, type PaymentMethod } from '@/lib/payments'
+
+// The methods a cashier picks from. "Other" stays for records that came in
+// another way, like a delivery app paying out later.
+const PAY_CHOICES: PaymentMethod[] = ['cash', 'gcash', 'maya', 'card', 'other']
 
 const CHANNELS = [
   { value: 'dine_in',  label: 'Dine-in' },
@@ -53,6 +61,11 @@ interface Sale {
   soldAt:       Date | string
   isPaid:       boolean
   isOnline:     boolean
+  paymentMethod: PaymentMethod | null
+  paidWith:     PaymentMethod[]   // every method on the bill, in the order paid
+  receiptNo:    number | null
+  statutory:    { kind: 'senior' | 'pwd'; idTail: string } | null
+  adjusted:     boolean
   items:        SaleItem[]
 }
 
@@ -109,14 +122,6 @@ function filterByPeriod(rows: Sale[], period: Period): Sale[] {
   })
 }
 
-function downloadCSV(filename: string, content: string) {
-  const blob = new Blob(['﻿' + content], { type: 'text/csv;charset=utf-8;' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href = url; a.download = filename; a.click()
-  URL.revokeObjectURL(url)
-}
-
 function OnlineOrderCard({
   order,
   onDone,
@@ -125,6 +130,7 @@ function OnlineOrderCard({
   onDone: () => void
 }) {
   const toast = useToast()
+  const isOwner = useIsOwner()
   const [busy, setBusy] = useState<'confirm' | 'reject' | null>(null)
 
   async function handleConfirm() {
@@ -207,14 +213,14 @@ function OnlineOrderCard({
         >
           {busy === 'confirm' ? 'Confirming…' : 'Confirm payment'}
         </button>
-        <button
+        {isOwner && <button
           type="button"
           onClick={handleReject}
           disabled={busy !== null}
           className="flex-1 py-2 rounded-lg text-xs font-medium border border-hair text-ink-4 hover:border-danger hover:text-danger transition-colors active:scale-[0.97] disabled:opacity-50"
         >
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
-        </button>
+        </button>}
       </div>
     </article>
   )
@@ -250,6 +256,21 @@ export default function SalesClient({
   const [open, setOpen]       = useState(() => searchParams.get('log') === '1')
   const [loading, setLoading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
+  const [reprint, setReprint] = useState<ReprintData | null>(null)
+  const [reprintingId, setReprintingId] = useState<string | null>(null)
+
+  async function openReprint(id: string) {
+    setReprintingId(id)
+    try {
+      const r = await getReprint(id)
+      if (r.error || !r.data) toast(r.error ?? 'Couldn\u2019t load that receipt.', 'error')
+      else setReprint(r.data)
+    } catch {
+      toast('Couldn\u2019t load that receipt. Check your connection.', 'error')
+    } finally {
+      setReprintingId(null)
+    }
+  }
   const [, startTransition]   = useTransition()
 
   const [error, setError]             = useState('')
@@ -259,9 +280,18 @@ export default function SalesClient({
   const [manualTotal, setManualTotal] = useState('')
   const [order, setOrder]             = useState<OrderItem[]>([])
   const [newSaleUnpaid, setNewSaleUnpaid] = useState(false)
+  const [payMethod, setPayMethod]     = useState<PaymentMethod>('cash')
+  // The unpaid row whose "Mark paid" is asking how it was paid.
+  const [payingId, setPayingId]       = useState<string | null>(null)
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash')
+  const [methodOverride, setMethodOverride] = useState<Record<string, PaymentMethod | null>>({})
   // The sale being corrected, or null when the modal logs a new one.
   const [editing, setEditing]         = useState<Sale | null>(null)
   const editHasDeletedDish = !!editing && editing.items.some(i => !i.dishId)
+  // Items stay as logged when a dish is gone or the POS added a discount or
+  // service charge: re-adding the items would drop those from the total.
+  const editKeepsItems = editHasDeletedDish || !!editing?.adjusted
+  const editTotalLocked = !!editing?.statutory
   // The server loads only the chosen period. The chip switches at once while
   // the new period loads, then the server's answer takes over.
   const [period, setOptimisticPeriod] = useOptimistic<Period>(serverPeriod)
@@ -321,15 +351,16 @@ export default function SalesClient({
   function resetModal() {
     setMode('items'); setChannel('dine_in'); setNote('')
     setManualTotal(''); setOrder([]); setError(''); setNewSaleUnpaid(false)
-    setEditing(null)
+    setPayMethod('cash'); setEditing(null)
   }
 
   function openEdit(sale: Sale) {
-    const deletedDish = sale.items.some(i => !i.dishId)
+    const deletedDish = sale.items.some(i => !i.dishId) || sale.adjusted
     setEditing(sale)
     setChannel(sale.channel)
     setNote(sale.note ?? '')
     setNewSaleUnpaid(!sale.isPaid)
+    setPayMethod(sale.paymentMethod ?? 'cash')
     setError('')
     if (sale.items.length > 0 && !deletedDish) {
       setMode('items')
@@ -360,10 +391,15 @@ export default function SalesClient({
       note,
       items: mode === 'items' ? order : [],
       isPaid: !newSaleUnpaid,
+      // On an edit, send the method only when it changed or was never
+      // recorded, so an untouched old sale keeps the payment it had.
+      paymentMethod: newSaleUnpaid ? undefined
+        : editing && editing.isPaid && editing.paymentMethod === payMethod ? undefined
+        : payMethod,
     }
     const wasEdit = !!editing
     const result = editing
-      ? await updateSale(editing.id, { ...payload, keepItems: editHasDeletedDish })
+      ? await updateSale(editing.id, { ...payload, keepItems: editKeepsItems })
       : await logSale(payload)
     if (result?.error) { setError(result.error); setLoading(false); return }
     setOpen(false); resetModal(); setLoading(false)
@@ -384,7 +420,7 @@ export default function SalesClient({
       return next
     })
     startTransition(() => {
-      settleAllUnpaid().then(({ settled }) => {
+      settleAllUnpaid(settleMethod).then(({ settled }) => {
         toast(`Settled ${settled} sale${settled === 1 ? '' : 's'}`)
       }).catch(() => {
         // Roll back overrides
@@ -398,41 +434,26 @@ export default function SalesClient({
     })
   }
 
-  function handleTogglePaid(saleId: string, currentPaid: boolean) {
+  function handleTogglePaid(saleId: string, currentPaid: boolean, method?: PaymentMethod) {
     const nextPaid = !currentPaid
+    setPayingId(null)
     setPaidOverride(prev => ({ ...prev, [saleId]: nextPaid }))
+    setMethodOverride(prev => ({ ...prev, [saleId]: nextPaid ? (method ?? 'cash') : null }))
     startTransition(() => {
-      toggleSalePaid(saleId).then((res) => {
+      toggleSalePaid(saleId, method).then((res) => {
         if (res?.error) throw new Error(res.error)
-        toast(nextPaid ? 'Marked paid' : 'Marked unpaid', 'info')
+        toast(nextPaid ? `Marked paid${method ? ` · ${PAYMENT_LABEL[method]}` : ''}` : 'Marked unpaid', 'info')
       }).catch((e: unknown) => {
-        setPaidOverride(prev => {
+        const drop = <T,>(prev: Record<string, T>) => {
           const next = { ...prev }
           delete next[saleId]
           return next
-        })
+        }
+        setPaidOverride(drop)
+        setMethodOverride(drop)
         toast(e instanceof Error && e.message ? e.message : 'Failed to update', 'error')
       })
     })
-  }
-
-  function exportCSV(rows: Sale[]) {
-    const header = 'Date,Time,Channel,Total,Items,Paid,Note'
-    const lines  = rows.map(s => {
-      const dt   = new Date(s.soldAt)
-      const date = dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-      const time = dt.toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' })
-      const paid = (paidOverride[s.id] ?? s.isPaid) ? 'Yes' : 'No'
-      return [
-        date, time,
-        CHANNELS.find(c => c.value === s.channel)?.label ?? s.channel,
-        (s.total / 100).toFixed(2),
-        s.items.length,
-        paid,
-        s.note ?? '',
-      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
-    })
-    downloadCSV('sales.csv', [header, ...lines].join('\r\n'))
   }
 
   const byPeriod  = filterByPeriod(sales, period)
@@ -457,6 +478,7 @@ export default function SalesClient({
     : displayed.length
   const unpaidTotal = openTabs.total
   const periodLabel = PERIODS.find(p => p.value === period)?.label ?? 'All time'
+  const thisMonth   = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).slice(0, 7)
 
   return (
     <>
@@ -498,9 +520,18 @@ export default function SalesClient({
         </div>
         <div className="flex items-center gap-2">
           {unpaidTotal > 0 && (
+            <div className="flex items-center rounded-lg border border-warn/40 bg-warn/10 overflow-hidden">
+            <select
+              value={settleMethod}
+              onChange={e => setSettleMethod(e.target.value as PaymentMethod)}
+              aria-label="Settle all as"
+              className="bg-transparent text-xs font-medium text-warn pl-2.5 pr-1 py-2 border-r border-warn/30 focus:outline-none cursor-pointer"
+            >
+              {PAY_CHOICES.slice(0, 4).map(m => <option key={m} value={m}>{PAYMENT_LABEL[m]}</option>)}
+            </select>
             <button
               onClick={() => handleSettleAll()}
-              className="px-3 py-2 rounded-lg bg-warn/15 border border-warn/40 text-warn hover:bg-warn/25 text-xs font-semibold transition-colors active:scale-[0.97] flex items-center gap-1.5"
+              className="px-3 py-2 text-warn hover:bg-warn/15 text-xs font-semibold transition-colors active:scale-[0.97] flex items-center gap-1.5"
               title="Mark every unpaid sale as paid"
             >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
@@ -508,16 +539,9 @@ export default function SalesClient({
               </svg>
               Settle all ({formatCurrency(unpaidTotal)})
             </button>
+            </div>
           )}
-          <button
-            onClick={() => exportCSV(displayed)}
-            className="px-3 py-2 rounded-lg bg-surface-2 border border-hair text-ink-3 hover:text-ink hover:bg-surface-3 text-xs font-medium transition-colors active:scale-[0.97] flex items-center gap-1.5"
-          >
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <path d="M2 9v2.5h9V9M6.5 1v7M4 6l2.5 2.5L9 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            CSV
-          </button>
+          {isOwner && <ExportMenu defaultMonth={thisMonth} />}
           <button onClick={() => { resetModal(); setOpen(true) }} className="px-4 py-2 btn-primary rounded-lg">
             + Log sale
           </button>
@@ -622,6 +646,7 @@ export default function SalesClient({
           <div className={`divide-y divide-hair transition-opacity ${loadingList ? 'opacity-60' : ''}`}>
             {displayed.map(sale => {
               const paid = paidOverride[sale.id] ?? sale.isPaid
+              const method = sale.id in methodOverride ? methodOverride[sale.id] : sale.paymentMethod
               return (
                 <article key={sale.id} className={`px-6 py-4 transition-colors hover:bg-surface-2/40 ${!paid ? 'bg-warn/[0.03]' : ''}`}>
                   {/* Header row */}
@@ -632,6 +657,9 @@ export default function SalesClient({
                         hour: '2-digit', minute: '2-digit',
                       })}
                     </span>
+                    {sale.receiptNo && (
+                      <span className="font-mono text-[11px] text-ink-4 tabular" title="Receipt number">No. {formatReceiptNo(sale.receiptNo)}</span>
+                    )}
                     {sale.customerName && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accent/10 text-accent border border-accent/20">
                         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -644,15 +672,21 @@ export default function SalesClient({
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${CHANNEL_BADGE[sale.channel] ?? 'bg-surface-3 text-ink-3'}`}>
                       {CHANNELS.find(c => c.value === sale.channel)?.label ?? sale.channel}
                     </span>
+                    {sale.statutory && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-surface-2 text-ink-2 border border-hair" title="20% discount with VAT exemption">
+                        {sale.statutory.kind === 'senior' ? 'Senior' : 'PWD'}
+                        {sale.statutory.idTail && <span className="font-mono font-medium text-ink-4">{sale.statutory.idTail}</span>}
+                      </span>
+                    )}
                     {sale.soldBy && (
                       <span className="text-xs text-ink-4">by {sale.soldBy}</span>
                     )}
 
-                    {/* Paid/Unpaid status — toggle on click. Unpaid rows also
-                        get a dedicated "Mark paid" CTA next to it for speed. */}
+                    {/* Paid status. Tapping a paid pill marks it unpaid; an
+                        unpaid sale asks how it was paid before it's marked. */}
                     <button
                       type="button"
-                      onClick={() => handleTogglePaid(sale.id, paid)}
+                      onClick={() => paid ? handleTogglePaid(sale.id, true) : setPayingId(payingId === sale.id ? null : sale.id)}
                       title={paid ? 'Tap to mark as unpaid' : 'Tap to mark as paid'}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-colors ${
                         paid
@@ -662,11 +696,18 @@ export default function SalesClient({
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${paid ? 'bg-success' : 'bg-warn animate-pulse'}`} />
                       {paid ? 'Paid' : 'Unpaid'}
+                      {paid && method && (
+                        <span className="font-medium opacity-80">
+                          · {!(sale.id in methodOverride) && sale.paidWith.length > 1
+                            ? sale.paidWith.map(m => PAYMENT_LABEL[m]).join(' + ')
+                            : PAYMENT_LABEL[method]}
+                        </span>
+                      )}
                     </button>
-                    {!paid && (
+                    {!paid && payingId !== sale.id && (
                       <button
                         type="button"
-                        onClick={() => handleTogglePaid(sale.id, paid)}
+                        onClick={() => setPayingId(sale.id)}
                         className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-accent text-canvas hover:bg-accent-2 transition-colors"
                       >
                         <svg width="11" height="11" viewBox="0 0 13 13" fill="none" aria-hidden="true">
@@ -675,6 +716,29 @@ export default function SalesClient({
                         Mark paid
                       </button>
                     )}
+                    {!paid && payingId === sale.id && (
+                      <span role="group" aria-label="Paid by" className="inline-flex items-center gap-1 p-0.5 rounded-full bg-surface-2 border border-hair">
+                        <span className="pl-2 pr-0.5 text-[11px] text-ink-4">Paid by</span>
+                        {PAY_CHOICES.slice(0, 4).map(m => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => handleTogglePaid(sale.id, false, m)}
+                            className="px-2.5 py-0.5 rounded-full text-xs font-semibold text-ink-2 bg-canvas border border-hair hover:border-accent/50 hover:text-accent transition-colors active:scale-[0.97]"
+                          >
+                            {PAYMENT_LABEL[m]}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setPayingId(null)}
+                          className="px-1.5 text-ink-4 hover:text-ink"
+                          aria-label="Cancel"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                        </button>
+                      </span>
+                    )}
 
                     <div className="flex-1 min-w-0" />
 
@@ -682,6 +746,21 @@ export default function SalesClient({
                       {formatCurrency(sale.total)}
                     </span>
 
+                    {!(sale.isOnline && !paid) && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openReprint(sale.id) }}
+                        disabled={reprintingId === sale.id}
+                        className="transition-colors p-1 rounded-md text-ink-4 hover:text-ink hover:bg-surface-2 disabled:opacity-50"
+                        aria-label="Reprint receipt"
+                        title="Reprint receipt"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                          <path d="M4 5V1.5h6V5M4 10.5H2.5a1 1 0 01-1-1V6a1 1 0 011-1h9a1 1 0 011 1v3.5a1 1 0 01-1 1H10" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+                          <path d="M4 8.5h6v4H4z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+                        </svg>
+                      </button>
+                    )}
                     {isOwner && !sale.isOnline && (
                       <button
                         type="button"
@@ -789,9 +868,16 @@ export default function SalesClient({
       >
         <form onSubmit={handleSubmit} className="space-y-4">
 
-          {editHasDeletedDish ? (
+          {editing?.statutory ? (
+            <p className="text-xs text-ink-3 rounded-lg bg-surface-2 border border-hair px-3 py-2">
+              This sale has a {editing.statutory.kind === 'senior' ? 'senior citizen' : 'PWD'} discount, so its items and amount stay as rung up. You can change the channel, note and paid status. To change the amount, delete it and ring it up again on the POS.
+            </p>
+          ) : editKeepsItems ? (
             <p className="text-xs text-ink-4 rounded-lg bg-surface-2 border border-hair px-3 py-2">
-              A dish on this sale was removed from the menu, so its items stay as logged. You can change the total, channel, note and paid status.
+              {editHasDeletedDish
+                ? 'A dish on this sale was removed from the menu, so its items stay as logged.'
+                : 'This sale had a discount or service charge on the POS, so its items stay as rung up. Changing the total removes that breakdown.'}
+              {' '}You can change the total, channel, note and paid status.
             </p>
           ) : (
           <div className="flex rounded-lg overflow-hidden border border-hair bg-surface-2 p-0.5 gap-0.5">
@@ -811,7 +897,7 @@ export default function SalesClient({
             </button>
           </div>
           )}
-          {editing && !editHasDeletedDish && mode === 'manual' && editing.items.length > 0 && (
+          {editing && !editKeepsItems && mode === 'manual' && editing.items.length > 0 && (
             <p className="text-xs text-ink-4">Saving a total in place of items removes the item list and puts its stock back.</p>
           )}
 
@@ -885,7 +971,8 @@ export default function SalesClient({
               <input
                 type="number" min="0" step="0.01" required={mode === 'manual'}
                 value={manualTotal} onChange={e => setManualTotal(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg bg-canvas border border-hair text-ink text-sm tabular"
+                disabled={editTotalLocked}
+                className="w-full px-3 py-2.5 rounded-lg bg-canvas border border-hair text-ink text-sm tabular disabled:opacity-60"
                 placeholder="0.00"
               />
             </div>
@@ -922,6 +1009,33 @@ export default function SalesClient({
             </span>
           </label>
 
+          {!newSaleUnpaid && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-ink-3 uppercase tracking-wider">Paid by</p>
+              <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-2 border border-hair">
+                {PAY_CHOICES.map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={payMethod === m}
+                    onClick={() => setPayMethod(m)}
+                    className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${payMethod === m ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                  >
+                    {PAYMENT_LABEL[m]}
+                  </button>
+                ))}
+              </div>
+              {editing && editing.isPaid && editing.paidWith.length > 1 && (
+                <p className="text-[11px] text-ink-4">
+                  {payMethod === editing.paymentMethod
+                    ? `Paid with ${editing.paidWith.map(m => PAYMENT_LABEL[m]).join(' + ')}. The split stays as it is.`
+                    : `This replaces the ${editing.paidWith.map(m => PAYMENT_LABEL[m]).join(' + ')} split with ${PAYMENT_LABEL[payMethod]} for the whole bill.`}
+                </p>
+              )}
+            </div>
+          )}
+
           {error && <p className="text-sm text-danger">{error}</p>}
 
           <button
@@ -932,6 +1046,56 @@ export default function SalesClient({
             {loading ? 'Saving…' : `${editing ? 'Save changes' : 'Save sale'}${mode === 'items' && orderTotal > 0 ? ` · ${formatCurrency(orderTotal)}` : ''}`}
           </button>
         </form>
+      </Modal>
+
+      {/* ── Reprint Modal ───────────────────────────────────────────────────── */}
+      <Modal
+        open={!!reprint}
+        onClose={() => setReprint(null)}
+        title="Reprint receipt"
+        icon={
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M4 5V1.5h6V5M4 10.5H2.5a1 1 0 01-1-1V6a1 1 0 011-1h9a1 1 0 011 1v3.5a1 1 0 01-1 1H10" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+            <path d="M4 8.5h6v4H4z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+          </svg>
+        }
+      >
+        {reprint && (
+          <>
+            <ReceiptSlip
+              data={{
+                receiptNo:    reprint.receiptNo,
+                soldAt:       new Date(reprint.soldAt),
+                channelLabel: CHANNELS.find(c => c.value === reprint.channel)?.label ?? reprint.channel,
+                note:         reprint.note ?? undefined,
+                customerName: reprint.customerName ?? undefined,
+                items:        reprint.items,
+                bill:         reprint.bill,
+                total:        reprint.total,
+                payments:     reprint.payments,
+                reprintedAt:  new Date(reprint.reprintedAt),
+              }}
+              venueName={reprint.venueName}
+              vatRegistered={reprint.vatRegistered}
+              profile={reprint.profile}
+            />
+            <p className="text-xs text-ink-4 mt-3">This copy is marked as a reprint, and the reprint is noted in the activity log.</p>
+            <div className="flex gap-2 pt-4 mt-1">
+              <button onClick={() => setReprint(null)} className="flex-1 py-2 btn-secondary rounded-lg text-sm">
+                Close
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 py-2 btn-primary rounded-lg text-sm flex items-center justify-center gap-2"
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <path d="M3.5 5V2h7v3M3.5 10.5H2A.5.5 0 011.5 10V5.5A.5.5 0 012 5h10a.5.5 0 01.5.5V10a.5.5 0 01-.5.5h-1.5M3.5 8.5h7V12h-7V8.5z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+                Print
+              </button>
+            </div>
+          </>
+        )}
       </Modal>
     </>
   )

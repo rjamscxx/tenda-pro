@@ -1,6 +1,6 @@
 import {
   pgTable, pgEnum, uuid, text, integer, numeric,
-  boolean, timestamp, date, jsonb, index, unique,
+  boolean, timestamp, date, jsonb, index, unique, check,
 } from 'drizzle-orm/pg-core'
 import { relations, sql } from 'drizzle-orm'
 
@@ -191,6 +191,112 @@ export const saleItems = pgTable('sale_items', {
   unitPrice:  integer('unit_price').notNull(), // cents, snapshot at sale time
   unitCost:   integer('unit_cost').notNull(),  // cents, snapshot at sale time
 }, (t) => [index('sale_items_sale_idx').on(t.saleId)])
+
+// ── Sale Payments ─────────────────────────────────────────────────────────────
+// How a sale was paid. A sale paid in full at the counter gets one row; an
+// open tab gets its row when it is settled, dated then, so the day's cash
+// drawer counts what came in that day. Kept in its own table so a sale can be
+// split across methods later, and so older sales simply have none.
+
+export const PAYMENT_METHODS = ['cash', 'gcash', 'maya', 'card', 'other'] as const
+export type PaymentMethod = typeof PAYMENT_METHODS[number]
+
+export const salePayments = pgTable('sale_payments', {
+  id:        uuid('id').primaryKey().defaultRandom(),
+  venueId:   uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  saleId:    uuid('sale_id').notNull().references(() => sales.id, { onDelete: 'cascade' }),
+  method:    text('method', { enum: PAYMENT_METHODS }).notNull(),
+  amount:    integer('amount').notNull(), // cents
+  paidAt:    timestamp('paid_at', { withTimezone: true }).notNull().defaultNow(),
+  userId:    uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('sale_payments_sale_idx').on(t.saleId),
+  index('sale_payments_venue_paid_idx').on(t.venueId, t.paidAt),
+])
+
+// ── Day Closes ────────────────────────────────────────────────────────────────
+// One per venue per business day: the cash drawer count against what the
+// day's cash payments say should be there, plus the day's totals by method.
+
+export const dayCloses = pgTable('day_closes', {
+  id:            uuid('id').primaryKey().defaultRandom(),
+  venueId:       uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  businessDate:  date('business_date').notNull(),
+  openingFloat:  integer('opening_float').notNull().default(0), // cents
+  cashOut:       integer('cash_out').notNull().default(0),      // cents paid out of the drawer
+  cashSales:     integer('cash_sales').notNull().default(0),    // cents
+  expectedCash:  integer('expected_cash').notNull().default(0), // cents
+  countedCash:   integer('counted_cash').notNull(),             // cents
+  difference:    integer('difference').notNull(),               // counted - expected, cents
+  paymentTotals: jsonb('payment_totals').$type<Record<string, number>>().notNull().default({}),
+  note:          text('note'),
+  closedBy:      uuid('closed_by').references(() => users.id, { onDelete: 'set null' }),
+  closedAt:      timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique('day_closes_venue_date_unique').on(t.venueId, t.businessDate),
+])
+
+// ── Receipts ──────────────────────────────────────────────────────────────────
+// Every sale gets the next receipt number for its venue, in order and with no
+// gaps: the counter row is bumped inside the sale's own transaction, so a sale
+// that fails to save takes its number back with it. Deleting a sale voids its
+// receipt rather than freeing the number.
+
+export const receiptCounters = pgTable('receipt_counters', {
+  venueId:    uuid('venue_id').primaryKey().references(() => venues.id, { onDelete: 'cascade' }),
+  lastNumber: integer('last_number').notNull().default(0),
+  updatedAt:  timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const saleReceipts = pgTable('sale_receipts', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  venueId:     uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  saleId:      uuid('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+  number:      integer('number').notNull(),
+  issuedAt:    timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+  voidedAt:    timestamp('voided_at', { withTimezone: true }),
+  voidedTotal: integer('voided_total'), // cents; the sale's total when it was voided
+  voidedBy:    uuid('voided_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  unique('sale_receipts_venue_number_unique').on(t.venueId, t.number),
+  unique('sale_receipts_sale_unique').on(t.saleId),
+  index('sale_receipts_venue_issued_idx').on(t.venueId, t.issuedAt),
+])
+
+// How a sale's total was reached: its discount (plain, senior citizen or PWD)
+// and service charge. Senior and PWD sales keep the holder's name and ID
+// number, which the BIR asks the business to record. One row per sale.
+export const saleAdjustments = pgTable('sale_adjustments', {
+  saleId:            uuid('sale_id').primaryKey().references(() => sales.id, { onDelete: 'cascade' }),
+  venueId:           uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  kind:              text('kind').notNull(),              // 'regular' | 'senior' | 'pwd' | 'none'
+  subtotal:          integer('subtotal').notNull(),       // cents, items before anything
+  regularDiscount:   integer('regular_discount').notNull().default(0),
+  vatRemoved:        integer('vat_removed').notNull().default(0),
+  statutoryDiscount: integer('statutory_discount').notNull().default(0),
+  vatExemptSales:    integer('vat_exempt_sales').notNull().default(0),
+  serviceCharge:     integer('service_charge').notNull().default(0),
+  qualified:         integer('qualified').notNull().default(0),
+  diners:            integer('diners').notNull().default(0),
+  holderName:        text('holder_name'),
+  holderIdNumber:    text('holder_id_number'),
+  createdAt:         timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('sale_adjustments_venue_idx').on(t.venueId),
+  check('sale_adjustments_kind_check', sql`${t.kind} in ('none', 'regular', 'senior', 'pwd')`),
+])
+
+// What the owner wants printed at the top of receipts and the Z-reading.
+export const businessProfiles = pgTable('business_profiles', {
+  venueId:        uuid('venue_id').primaryKey().references(() => venues.id, { onDelete: 'cascade' }),
+  registeredName: text('registered_name'),
+  tin:            text('tin'),
+  address:        text('address'),
+  ptuNumber:      text('ptu_number'),   // BIR Permit to Use, if the owner has one for this system
+  receiptFooter:  text('receipt_footer'),
+  updatedAt:      timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
 
 // ── Expenses ──────────────────────────────────────────────────────────────────
 

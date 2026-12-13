@@ -6,6 +6,9 @@ import { emailCloseOut } from './actions'
 import { settleAllUnpaid } from '../sales/actions'
 import { formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
+import PaymentBreakdown from '@/components/ui/PaymentBreakdown'
+import { PAYMENT_LABEL, PAYMENT_METHODS, type PaymentMethod, type PaymentTotals } from '@/lib/payments'
+import type { SavedClose } from './DrawerCard'
 
 interface Kpi {
   revenue: number; tickets: number; unpaid: number; cogs: number;
@@ -17,8 +20,12 @@ interface WasteRow { id: string; ingredientName: string; qty: string; unit: stri
 interface OpenTab { id: string; soldAt: string; total: number; customerName: string | null; note: string | null; channel: string }
 
 export default function CloseDayClient({
-  venueName, today, kpi, topSellers, expenses, waste, openTabs,
+  venueName, today, kpi, topSellers, expenses, waste, openTabs, drawer, payments, paymentsReady, recentCloses,
 }: {
+  drawer: React.ReactNode
+  payments: PaymentTotals
+  paymentsReady: boolean
+  recentCloses: (SavedClose & { date: string })[]
   venueName: string
   ownerEmail: string | null
   ownerName: string | null
@@ -34,6 +41,10 @@ export default function CloseDayClient({
   const [, startTransition] = useTransition()
   const [emailedTo, setEmailedTo] = useState<string | null>(null)
   const [settled, setSettled] = useState(false)
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash')
+  const recorded = PAYMENT_METHODS.reduce((sum, m) => sum + payments[m], 0)
+  // Paid sales today with no method on file: sold before payment tracking.
+  const notRecorded = paymentsReady ? Math.max(0, kpi.revenue - kpi.unpaid - recorded) : kpi.revenue - kpi.unpaid
 
   const foodCostPct  = kpi.revenue > 0 ? (kpi.cogs / kpi.revenue * 100).toFixed(1) : '—'
   const marginPct    = kpi.revenue > 0 ? ((kpi.revenue - kpi.cogs) / kpi.revenue * 100).toFixed(1) : '—'
@@ -56,10 +67,10 @@ export default function CloseDayClient({
 
   function handleSettle() {
     if (settled) return
-    if (!confirm(`Mark ${openTabs.length} open tab${openTabs.length === 1 ? '' : 's'} as paid (${formatCurrency(kpi.unpaid)})?`)) return
+    if (!confirm(`Mark ${openTabs.length} open tab${openTabs.length === 1 ? '' : 's'} as paid by ${PAYMENT_LABEL[settleMethod]} (${formatCurrency(kpi.unpaid)})?`)) return
     setSettled(true)
     startTransition(() => {
-      settleAllUnpaid().then(({ settled: n }) => {
+      settleAllUnpaid(settleMethod).then(({ settled: n }) => {
         toast(`Settled ${n}`, 'info')
       }).catch(() => {
         setSettled(false)
@@ -109,6 +120,12 @@ export default function CloseDayClient({
           >
             Print
           </button>
+          <Link
+            href="/close-day/z-reading"
+            className="px-3 py-2 rounded-lg bg-surface-2 border border-hair text-ink-3 hover:text-ink hover:bg-surface-3 text-xs font-medium transition-colors active:scale-[0.97]"
+          >
+            Z-reading
+          </Link>
           <button
             onClick={handleEmail}
             disabled={sending}
@@ -128,6 +145,8 @@ export default function CloseDayClient({
 
       {/* Printable area */}
       <div id="close-day-printable" className="space-y-6">
+
+        {drawer}
 
         {/* Hero net profit card */}
         <div className="card-enter card-d1 glass rounded-2xl p-6 sm:p-8 text-center relative overflow-hidden">
@@ -168,6 +187,10 @@ export default function CloseDayClient({
           </table>
         </section>
 
+        <div className="card-enter card-d2">
+          <PaymentBreakdown title="Paid today by method" totals={payments} notRecorded={notRecorded} />
+        </div>
+
         {/* Open tabs (the most important section — Lina shouldn't forget these) */}
         {openTabs.length > 0 && !settled && (
           <section className="rounded-2xl p-5 sm:p-6 border border-warn/40 bg-warn/5">
@@ -176,12 +199,22 @@ export default function CloseDayClient({
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-warn">⚠ Open tabs ({openTabs.length})</p>
                 <p className="text-sm text-ink-3 mt-1">Total <span className="tabular font-semibold text-warn">{formatCurrency(kpi.unpaid)}</span> still uncollected.</p>
               </div>
-              <button
-                onClick={handleSettle}
-                className="px-4 py-2 rounded-lg bg-accent text-canvas text-xs font-bold uppercase tracking-wider hover:bg-accent-2 transition-colors active:scale-[0.97] no-print"
-              >
-                ✓ Settle all
-              </button>
+              <div className="flex items-center gap-2 no-print">
+                <select
+                  value={settleMethod}
+                  onChange={e => setSettleMethod(e.target.value as PaymentMethod)}
+                  aria-label="Paid by"
+                  className="px-2.5 py-2 rounded-lg bg-canvas border border-hair text-ink text-xs"
+                >
+                  {PAYMENT_METHODS.map(m => <option key={m} value={m}>{PAYMENT_LABEL[m]}</option>)}
+                </select>
+                <button
+                  onClick={handleSettle}
+                  className="px-4 py-2 rounded-lg btn-primary text-xs font-semibold transition-colors active:scale-[0.97]"
+                >
+                  Settle all
+                </button>
+              </div>
             </div>
             <ul className="divide-y divide-warn/20">
               {openTabs.map(t => (
@@ -261,6 +294,39 @@ export default function CloseDayClient({
             </section>
           )}
         </div>
+
+
+        {recentCloses.length > 0 && (
+          <section className="glass rounded-2xl p-5 no-print">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-ink-3 mb-3">Past drawer counts</p>
+            <ul className="divide-y divide-hair">
+              {recentCloses.map(c => {
+                const balanced = Math.abs(c.difference) <= 100
+                return (
+                  <li key={c.date} className="py-2.5 flex items-center gap-3 text-sm">
+                    <span className="w-24 shrink-0 text-ink-2">
+                      {new Date(`${c.date}T12:00:00+08:00`).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })}
+                    </span>
+                    <span className="flex-1 min-w-0 text-ink-4 text-xs truncate">
+                      {c.closedBy ? `by ${c.closedBy}` : ''}{c.note ? ` · ${c.note}` : ''}
+                    </span>
+                    <span className="tabular text-ink-3 hidden sm:inline">{formatCurrency(c.countedCash)}</span>
+                    <span className={`tabular font-semibold w-24 text-right ${balanced ? 'text-success' : c.difference > 0 ? 'text-warn' : 'text-danger'}`}>
+                      {balanced ? 'Balanced' : `${c.difference > 0 ? '+' : '−'}${formatCurrency(Math.abs(c.difference))}`}
+                    </span>
+                    <Link
+                      href={`/close-day/z-reading?date=${c.date}`}
+                      className="shrink-0 text-xs font-medium text-ink-4 hover:text-accent transition-colors"
+                      aria-label={`Z-reading for ${c.date}`}
+                    >
+                      Z-reading
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
 
       </div>
     </div>

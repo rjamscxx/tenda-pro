@@ -2,10 +2,14 @@
 
 import { useState } from 'react'
 import { quickCashAmounts, changeDue, pesosToCents } from '@/lib/cash'
+import { PAYMENT_LABEL, MAX_SPLIT, type PaymentMethod, type PaymentPart } from '@/lib/payments'
+import type { BusinessProfile } from '@/lib/receipts'
+import { computeBill, MAX_DINERS, type DiscountInput } from '@/lib/discounts'
+import ReceiptSlip, { type SlipData } from '@/components/receipt/ReceiptSlip'
 import { useRouter } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
 import { logSale } from '../sales/actions'
-import { formatCurrency } from '@/lib/utils'
+import { formatMoney as formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import { toggleSoldOut } from '../menu/dishActions'
 
@@ -34,36 +38,31 @@ interface OrderItem {
 }
 
 interface ReceiptData {
-  receiptNumber: string
-  soldAt: Date
-  channel: string
+  slip: SlipData
   items: OrderItem[]
-  subtotal: number
-  discount: number
-  serviceCharge: number
-  total: number
-  note: string
-  tableNum: string
-  customerName: string
-  vatRegistered: boolean
-  cashReceived: number | null
-  change: number | null
 }
 
-function generateReceiptNum(): string {
-  const d = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).replace(/-/g, '')
-  const r = String(Math.floor(Math.random() * 9000) + 1000)
-  return `RCP-${d}-${r}`
-}
+type DiscountMode = '%' | '₱' | 'senior' | 'pwd'
+
+interface SplitRow { method: PaymentMethod; val: string }
+
+const POS_METHODS: PaymentMethod[] = ['cash', 'gcash', 'maya', 'card']
+
+const SPLIT_START: SplitRow[] = [{ method: 'cash', val: '' }, { method: 'gcash', val: '' }]
 
 export default function POSClient({
   dishes,
   venueName,
   vatRegistered,
+  profile,
+  statutoryReady,
 }: {
   dishes: DishOption[]
   venueName: string
   vatRegistered: boolean
+  profile: BusinessProfile | null
+  /** False until the database update that keeps senior and PWD ID records. */
+  statutoryReady: boolean
 }) {
   const toast = useToast()
   const router = useRouter()
@@ -78,12 +77,19 @@ export default function POSClient({
   const [receipt, setReceipt]   = useState<ReceiptData | null>(null)
   const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
-  const [discountType, setDiscountType] = useState<'%' | '₱'>('%')
+  const [discountType, setDiscountType] = useState<DiscountMode>('%')
+  const [holderName, setHolderName] = useState('')
+  const [holderId, setHolderId] = useState('')
+  const [qualifiedVal, setQualifiedVal] = useState('1')
+  const [dinersVal, setDinersVal] = useState('1')
   const [discountVal, setDiscountVal]   = useState('')
   const [serviceChargeVal, setServiceChargeVal] = useState('')
   const [tableNum, setTableNum] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [cashVal, setCashVal] = useState('')
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('cash')
+  const [split, setSplit] = useState(false)
+  const [splitRows, setSplitRows] = useState<SplitRow[]>(SPLIT_START)
 
   const ALL_CATEGORIES = '__all__'
   const categories  = [...new Set(dishes.map(d => d.category))].sort()
@@ -99,14 +105,34 @@ export default function POSClient({
     : catDishes
 
   const subtotal      = order.reduce((s, i) => s + i.qty * i.unitPrice, 0)
-  const discount      = discountType === '%'
-    ? Math.round(subtotal * (parseFloat(discountVal) || 0) / 100)
-    : Math.round((parseFloat(discountVal) || 0) * 100)
-  const serviceCharge = Math.round(subtotal * (parseFloat(serviceChargeVal) || 0) / 100)
-  const total         = Math.max(0, subtotal - discount + serviceCharge)
-  const cashReceived  = pesosToCents(cashVal)
+  const statutory     = discountType === 'senior' || discountType === 'pwd'
+  const discountInput: DiscountInput = statutory
+    ? { kind: discountType as 'senior' | 'pwd', qualified: parseInt(qualifiedVal, 10) || 0, diners: parseInt(dinersVal, 10) || 0 }
+    : discountVal.trim() === '' ? { kind: 'none' }
+    : discountType === '%' ? { kind: 'regular', percent: parseFloat(discountVal) || 0 }
+    : { kind: 'regular', amount: pesosToCents(discountVal) || 0 }
+  const servicePercent = parseFloat(serviceChargeVal) || 0
+  // The same sums the server runs, so the total shown is the total saved.
+  const billResult    = computeBill({ subtotal, vatRegistered, discount: discountInput, servicePercent })
+  const billError     = 'error' in billResult ? billResult.error : ''
+  const bill          = 'error' in billResult ? null : billResult
+  const discount      = bill ? bill.regularDiscount + bill.vatRemoved + bill.statutoryDiscount : 0
+  const serviceCharge = bill?.serviceCharge ?? 0
+  const total         = bill?.total ?? subtotal
+  const cashReceived  = payMethod === 'cash' ? pesosToCents(cashVal) : NaN
   const change        = Number.isNaN(cashReceived) ? null : changeDue(total, cashReceived)
   const cashShort     = !Number.isNaN(cashReceived) && change === null
+
+  // A split bill: every part but the last is typed, the last takes what's left.
+  const splitTyped    = splitRows.slice(0, -1).map(r => pesosToCents(r.val))
+  const splitLeft     = total - splitTyped.reduce((a, c) => a + (Number.isNaN(c) ? 0 : c), 0)
+  const splitError    = !split ? ''
+    : splitTyped.some(c => Number.isNaN(c) || c <= 0) ? 'Enter each amount.'
+    : splitLeft <= 0 ? 'The amounts cover the whole bill. Remove a part or lower one.'
+    : ''
+  const splitParts: PaymentPart[] = split && !splitError
+    ? splitRows.map((r, i) => ({ method: r.method, amount: i < splitRows.length - 1 ? splitTyped[i] : splitLeft }))
+    : []
 
   function addItem(dish: DishOption) {
     setOrder(prev => {
@@ -126,7 +152,9 @@ export default function POSClient({
     setOrder([]); setChannel('dine_in'); setNote('')
     setError(''); setCategory(categories[0] ?? '')
     setDiscountType('%'); setDiscountVal('')
+    setHolderName(''); setHolderId(''); setQualifiedVal('1'); setDinersVal('1')
     setServiceChargeVal(''); setTableNum(''); setCustomerName(''); setCashVal('')
+    setPayMethod('cash'); setSplit(false); setSplitRows(SPLIT_START)
   }
 
   async function handleToggleSoldOut(dishId: string) {
@@ -136,8 +164,13 @@ export default function POSClient({
 
   async function handleCharge() {
     if (order.length === 0) { setError('Add at least one item.'); return }
+    if (billError) { setError(billError); return }
+    if (statutory && (!holderName.trim() || !holderId.trim())) {
+      setError('Enter the name and ID number on the senior citizen or PWD ID.'); return
+    }
+    if (split && splitError) { setError(splitError); return }
     setLoading(true); setError('')
-    let result: { error?: string } | undefined
+    let result: { error?: string; receiptNo?: number | null } | undefined
     try {
       result = await logSale({
         channel: channel as 'dine_in' | 'takeout' | 'delivery' | 'other',
@@ -149,6 +182,14 @@ export default function POSClient({
         // because those usually arrive via aggregator apps that confirm prep
         // elsewhere. Owner can still bump them from the Sales page later.
         sendToKitchen: channel === 'dine_in' || channel === 'takeout',
+        paymentMethod: split ? splitParts[0]?.method : payMethod,
+        payments: split ? splitParts : undefined,
+        bill: {
+          discount: discountInput,
+          servicePercent,
+          holderName: statutory ? holderName.trim() : undefined,
+          holderIdNumber: statutory ? holderId.trim() : undefined,
+        },
       })
     } catch {
       setError('Sale couldn\'t save — check your connection and try again.')
@@ -157,20 +198,25 @@ export default function POSClient({
     }
     if (result?.error) { setError(result.error); setLoading(false); return }
     const receiptData: ReceiptData = {
-      receiptNumber: generateReceiptNum(),
-      soldAt:        new Date(),
-      channel,
-      items:         [...order],
-      subtotal,
-      discount,
-      serviceCharge,
-      total,
-      note,
-      tableNum:      tableNum.trim(),
-      customerName:  customerName.trim(),
-      vatRegistered,
-      cashReceived:  change !== null ? cashReceived : null,
-      change,
+      items: [...order],
+      slip: {
+        receiptNo:     result?.receiptNo ?? null,
+        soldAt:        new Date(),
+        channelLabel:  CHANNELS.find(c => c.value === channel)?.label ?? channel,
+        items:         order.map(i => ({ key: i.dishId, name: i.dishName, qty: i.qty, unitPrice: i.unitPrice })),
+        bill: bill && {
+          ...bill,
+          holderName: statutory ? holderName.trim() : null,
+          holderIdNumber: statutory ? holderId.trim() : null,
+        },
+        total,
+        note,
+        tableNum:      tableNum.trim(),
+        customerName:  customerName.trim(),
+        cashReceived:  !split && change !== null ? cashReceived : null,
+        change:        split ? null : change,
+        payments:      split ? splitParts : [{ method: payMethod, amount: total }],
+      },
     }
     toast('Sale logged')
     setLoading(false)
@@ -180,50 +226,6 @@ export default function POSClient({
 
   return (
     <>
-      <style>{`
-        @media print {
-          * { visibility: hidden !important; }
-          /* .modal-enter animates in with animation-fill-mode: both, which
-             leaves a permanent transform on the modal box. A transformed
-             ancestor (a) becomes the containing block for the receipt's fixed
-             positioning and (b) via inset:0 clamps the receipt's height so its
-             overflow-hidden clips the items + total off the printout. A plain
-             "transform: none" loses to the running animation, so we kill the
-             animation itself to revert the transform and free the receipt. */
-          .modal-enter {
-            animation: none !important;
-            transform: none !important;
-            overflow: visible !important;
-            height: auto !important;
-            max-height: none !important;
-          }
-          #tenda-receipt-print,
-          #tenda-receipt-print * {
-            visibility: visible !important;
-            /* Browsers strip background colors from print by default; keep the
-               receipt's fills (e.g. the "Order for" chip) so it prints as designed. */
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          #tenda-receipt-print {
-            position: fixed !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            bottom: auto !important;       /* inset:0 clamped height — don't */
-            height: auto !important;       /* size to the full receipt */
-            max-height: none !important;
-            overflow: visible !important;  /* never clip items/total */
-            background: #fff !important;
-            color: #000 !important;
-            padding: 32px 28px !important;
-            max-width: 400px !important;
-            margin: 0 auto !important;
-            box-shadow: none !important;
-            border-radius: 0 !important;
-          }
-        }
-      `}</style>
 
       {/* ── Layout: Left menu + Right cart ────────────────────────────────── */}
       <div className="flex-1 flex min-w-0 overflow-hidden">
@@ -527,40 +529,85 @@ export default function POSClient({
             {/* Discount */}
             <div>
               <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Discount</p>
-              <div className="flex items-center gap-1.5">
-                <div className="flex rounded-lg overflow-hidden border border-hair shrink-0">
-                  <button
-                    onClick={() => { setDiscountType('%'); setDiscountVal('') }}
-                    className={`px-2.5 py-1 text-xs font-semibold transition-colors ${discountType === '%' ? 'bg-accent text-canvas' : 'bg-surface-2 text-ink-3 hover:text-ink'}`}
-                  >
-                    %
-                  </button>
-                  <button
-                    onClick={() => { setDiscountType('₱'); setDiscountVal('') }}
-                    className={`px-2.5 py-1 text-xs font-semibold transition-colors ${discountType === '₱' ? 'bg-accent text-canvas' : 'bg-surface-2 text-ink-3 hover:text-ink'}`}
-                  >
-                    ₱
-                  </button>
-                </div>
-                {discountType === '%' && (
-                  <>
-                    <button onClick={() => setDiscountVal('10')} className={`px-2 py-1 rounded-lg text-xs font-medium border transition-colors active:scale-[0.95] shrink-0 ${discountVal === '10' ? 'border-accent bg-accent/10 text-accent' : 'border-hair bg-surface-2 text-ink-3 hover:text-ink'}`}>10%</button>
-                    <button onClick={() => setDiscountVal('20')} className={`px-2 py-1 rounded-lg text-xs font-medium border transition-colors active:scale-[0.95] shrink-0 ${discountVal === '20' ? 'border-accent bg-accent/10 text-accent' : 'border-hair bg-surface-2 text-ink-3 hover:text-ink'}`}>20%</button>
-                  </>
-                )}
-                <input
-                  type="number"
-                  min="0"
-                  step={discountType === '%' ? '1' : '0.01'}
-                  value={discountVal}
-                  onChange={e => setDiscountVal(e.target.value)}
-                  placeholder={discountType === '%' ? '0' : '0.00'}
-                  className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-canvas border border-hair text-xs text-ink tabular placeholder:text-ink-4"
-                />
+              <div role="radiogroup" aria-label="Discount type" className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface-2 border border-hair mb-1.5">
+                {([['%', '%'], ['₱', '₱'], ['senior', 'Senior'], ['pwd', 'PWD']] as [DiscountMode, string][]).map(([mode, label]) => {
+                  const locked = (mode === 'senior' || mode === 'pwd') && !statutoryReady
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={discountType === mode}
+                      disabled={locked}
+                      title={locked ? 'Needs a quick database update first (npm run db:apply-manual).' : undefined}
+                      onClick={() => { setDiscountType(mode); setDiscountVal('') }}
+                      className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed ${discountType === mode ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
               </div>
-              {discount > 0 && (
+              {!statutory ? (
+                <div className="flex items-center gap-1.5">
+                  {discountType === '%' && (
+                    <>
+                      <button onClick={() => setDiscountVal('10')} className={`px-2 py-1 rounded-lg text-xs font-medium border transition-colors active:scale-[0.95] shrink-0 ${discountVal === '10' ? 'border-accent bg-accent/10 text-accent' : 'border-hair bg-surface-2 text-ink-3 hover:text-ink'}`}>10%</button>
+                      <button onClick={() => setDiscountVal('20')} className={`px-2 py-1 rounded-lg text-xs font-medium border transition-colors active:scale-[0.95] shrink-0 ${discountVal === '20' ? 'border-accent bg-accent/10 text-accent' : 'border-hair bg-surface-2 text-ink-3 hover:text-ink'}`}>20%</button>
+                    </>
+                  )}
+                  <input
+                    type="number"
+                    min="0"
+                    step={discountType === '%' ? '1' : '0.01'}
+                    value={discountVal}
+                    onChange={e => setDiscountVal(e.target.value)}
+                    placeholder={discountType === '%' ? '0' : '0.00'}
+                    aria-label={discountType === '%' ? 'Discount percent' : 'Discount amount'}
+                    className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-canvas border border-hair text-xs text-ink tabular placeholder:text-ink-4"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="text" value={holderName} onChange={e => setHolderName(e.target.value)} maxLength={80}
+                      placeholder="Name on ID" aria-label="Name on the ID"
+                      className="min-w-0 px-2.5 py-1.5 rounded-lg bg-canvas border border-hair text-[12px] text-ink placeholder:text-ink-4"
+                    />
+                    <input
+                      type="text" value={holderId} onChange={e => setHolderId(e.target.value)} maxLength={40}
+                      placeholder={discountType === 'senior' ? 'OSCA / SC ID no.' : 'PWD ID no.'} aria-label="ID number"
+                      className="min-w-0 px-2.5 py-1.5 rounded-lg bg-canvas border border-hair text-[12px] text-ink tabular placeholder:text-ink-4"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
+                    <input
+                      type="number" min="1" max={MAX_DINERS} value={qualifiedVal} onChange={e => setQualifiedVal(e.target.value)}
+                      aria-label={discountType === 'senior' ? 'Seniors' : 'PWDs'}
+                      className="w-12 px-2 py-1 rounded-lg bg-canvas border border-hair text-xs text-ink tabular text-center"
+                    />
+                    <span>{discountType === 'senior' ? 'senior' : 'PWD'} of</span>
+                    <input
+                      type="number" min="1" max={MAX_DINERS} value={dinersVal} onChange={e => setDinersVal(e.target.value)}
+                      aria-label="Diners in all"
+                      className="w-12 px-2 py-1 rounded-lg bg-canvas border border-hair text-xs text-ink tabular text-center"
+                    />
+                    <span>diners</span>
+                  </div>
+                  <p className="text-[10.5px] text-ink-4 leading-snug">
+                    {vatRegistered
+                      ? '12% VAT comes off their share, then 20%. '
+                      : '20% off their share. '}
+                    Only one ID per bill; it can&rsquo;t be combined with another discount.
+                  </p>
+                </div>
+              )}
+              {billError ? (
+                <p className="text-[11px] text-danger mt-1">{billError}</p>
+              ) : discount > 0 && (
                 <p className="text-[11px] text-danger mt-1 text-right tabular">
-                  −{formatCurrency(discount)} discount
+                  −{formatCurrency(discount)} {statutory ? (discountType === 'senior' ? 'senior discount' : 'PWD discount') + (bill && bill.vatRemoved > 0 ? ' incl. VAT' : '') : 'discount'}
                 </p>
               )}
             </div>
@@ -595,8 +642,100 @@ export default function POSClient({
               <span className="text-2xl font-bold tabular text-accent">{formatCurrency(total)}</span>
             </div>
 
+            {/* How the customer pays. Saved with the sale for the day's totals and the drawer count. */}
+            <div>
+              <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Paid by</p>
+              <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-2 border border-hair">
+                {POS_METHODS.map(m => {
+                  const on = !split && payMethod === m
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => { setSplit(false); setPayMethod(m); if (m !== 'cash') setCashVal('') }}
+                      className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${on ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                    >
+                      {PAYMENT_LABEL[m]}
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={split}
+                  onClick={() => { setSplit(true); setCashVal('') }}
+                  title="Part cash, part GCash, or any mix"
+                  className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${split ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                >
+                  Split
+                </button>
+              </div>
+            </div>
+
+            {/* Split bill: type every part but the last; the last takes what's left. */}
+            {split && total > 0 && (
+              <div className="space-y-1.5">
+                {splitRows.map((row, i) => {
+                  const last = i === splitRows.length - 1
+                  return (
+                    <div key={i} className="flex items-center gap-1.5">
+                      <select
+                        value={row.method}
+                        onChange={e => setSplitRows(rows => rows.map((r, j) => j === i ? { ...r, method: e.target.value as PaymentMethod } : r))}
+                        aria-label={`Part ${i + 1} paid by`}
+                        className="w-[5.5rem] shrink-0 px-2 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs font-medium text-ink focus:outline-none focus:border-accent"
+                      >
+                        {POS_METHODS.map(m => <option key={m} value={m}>{PAYMENT_LABEL[m]}</option>)}
+                      </select>
+                      {last ? (
+                        <div className={`flex-1 px-2.5 py-1.5 rounded-lg border border-dashed text-xs tabular ${splitLeft > 0 ? 'border-hair text-ink-2' : 'border-danger/40 text-danger'}`}>
+                          {splitLeft > 0 ? `${formatCurrency(splitLeft)} (the rest)` : 'Nothing left'}
+                        </div>
+                      ) : (
+                        <div className="relative flex-1">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-4">₱</span>
+                          <input
+                            inputMode="decimal"
+                            value={row.val}
+                            onChange={e => setSplitRows(rows => rows.map((r, j) => j === i ? { ...r, val: e.target.value } : r))}
+                            placeholder="Amount"
+                            aria-label={`Part ${i + 1} amount in pesos`}
+                            className="w-full pl-6 pr-2 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink tabular placeholder:text-ink-4 focus:outline-none focus:border-accent transition-colors"
+                          />
+                        </div>
+                      )}
+                      {splitRows.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setSplitRows(rows => rows.filter((_, j) => j !== i))}
+                          aria-label={`Remove part ${i + 1}`}
+                          className="w-6 h-6 shrink-0 rounded-md text-ink-4 hover:text-danger hover:bg-danger/10 flex items-center justify-center transition-colors"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+                {splitRows.length < MAX_SPLIT && (
+                  <button
+                    type="button"
+                    onClick={() => setSplitRows(rows => [...rows.slice(0, -1), { method: 'card', val: '' }, rows[rows.length - 1]])}
+                    className="text-[11px] font-medium text-ink-3 hover:text-accent transition-colors"
+                  >
+                    + Add another method
+                  </button>
+                )}
+                {splitError && splitTyped.every(c => !Number.isNaN(c)) && (
+                  <p className="text-[11px] text-danger">{splitError}</p>
+                )}
+              </div>
+            )}
+
             {/* Cash received: optional. Tap a likely amount or type it to see the change. */}
-            {total > 0 && (
+            {total > 0 && !split && payMethod === 'cash' && (
               <div>
                 <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Cash received</p>
                 <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
@@ -686,160 +825,13 @@ export default function POSClient({
       >
         {receipt && (
           <>
-            {/* Receipt — white card, solid black text, clean paper style */}
-            <div
-              id="tenda-receipt-print"
-              className="rounded-xl overflow-hidden"
-              style={{ background: '#fff', color: '#111', fontFamily: 'inherit' }}
-            >
-              {/* Header */}
-              <div className="px-5 pt-5 pb-4 text-center" style={{ borderBottom: '1px dashed #d1d5db' }}>
-                <p className="text-lg font-bold tracking-tight" style={{ color: '#111' }}>{venueName}</p>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] mt-0.5" style={{ color: '#6b7280' }}>Official Receipt</p>
-              </div>
-
-              {/* Order-for chip */}
-              {receipt.customerName && (
-                <div className="mx-5 mt-4 rounded-lg px-3 py-2 text-center" style={{ background: '#f3f4f6' }}>
-                  <p className="text-[9px] font-bold uppercase tracking-[0.15em]" style={{ color: '#9ca3af' }}>Order for</p>
-                  <p className="text-xl font-extrabold leading-tight mt-0.5" style={{ color: '#111' }}>{receipt.customerName}</p>
-                </div>
-              )}
-
-              {/* Meta row */}
-              <div className="px-5 pt-4 pb-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold" style={{ color: '#374151' }}>{receipt.receiptNumber}</span>
-                  <span className="tabular" style={{ color: '#6b7280' }}>
-                    {receipt.soldAt.toLocaleString('en-PH', {
-                      timeZone: 'Asia/Manila', month: 'short', day: 'numeric',
-                      year: 'numeric', hour: '2-digit', minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-xs flex-wrap">
-                  <span style={{ color: '#9ca3af' }}>Channel:</span>
-                  <span className="font-semibold" style={{ color: '#374151' }}>
-                    {CHANNELS.find(c => c.value === receipt.channel)?.label}
-                  </span>
-                  {receipt.tableNum && (
-                    <span className="font-semibold" style={{ color: '#374151' }}>· Table {receipt.tableNum}</span>
-                  )}
-                  {receipt.note && <span style={{ color: '#9ca3af' }}>· {receipt.note}</span>}
-                </div>
-              </div>
-
-              {/* Items */}
-              <div className="px-5 py-3 space-y-2" style={{ borderTop: '1px dashed #d1d5db' }}>
-                {receipt.items.map(item => (
-                  <div key={item.dishId} className="flex items-start gap-2 text-sm">
-                    <span className="flex-1 leading-snug" style={{ color: '#111' }}>{item.dishName}</span>
-                    <span className="tabular shrink-0 text-xs mt-0.5" style={{ color: '#9ca3af' }}>×{item.qty}</span>
-                    <span className="tabular font-semibold w-20 text-right shrink-0" style={{ color: '#111' }}>
-                      {formatCurrency(item.qty * item.unitPrice)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Totals */}
-              {receipt.vatRegistered ? (
-                <div className="px-5 py-3 space-y-1.5" style={{ borderTop: '1px dashed #d1d5db' }}>
-                  {(receipt.discount > 0 || receipt.serviceCharge > 0) && (
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span style={{ color: '#6b7280' }}>Subtotal</span>
-                      <span className="tabular" style={{ color: '#374151' }}>{formatCurrency(receipt.subtotal)}</span>
-                    </div>
-                  )}
-                  {receipt.discount > 0 && (
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span style={{ color: '#dc2626' }}>Discount</span>
-                      <span className="tabular" style={{ color: '#dc2626' }}>−{formatCurrency(receipt.discount)}</span>
-                    </div>
-                  )}
-                  {receipt.serviceCharge > 0 && (
-                    <div className="flex items-baseline justify-between text-sm">
-                      <span style={{ color: '#374151' }}>Service Charge</span>
-                      <span className="tabular" style={{ color: '#374151' }}>+{formatCurrency(receipt.serviceCharge)}</span>
-                    </div>
-                  )}
-                  {(() => {
-                    const vatNet = Math.round(receipt.total / 1.12)
-                    const vatAmt = receipt.total - vatNet
-                    return (
-                      <>
-                        <div className="flex items-baseline justify-between text-xs" style={{ color: '#9ca3af' }}>
-                          <span>Net Amount (excl. VAT)</span>
-                          <span className="tabular">{formatCurrency(vatNet)}</span>
-                        </div>
-                        <div className="flex items-baseline justify-between text-xs" style={{ color: '#9ca3af' }}>
-                          <span>VAT (12%)</span>
-                          <span className="tabular">{formatCurrency(vatAmt)}</span>
-                        </div>
-                        <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid #111' }}>
-                          <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#111' }}>Total (VAT incl.)</span>
-                          <span className="text-2xl font-black tabular" style={{ color: '#111' }}>{formatCurrency(receipt.total)}</span>
-                        </div>
-                      </>
-                    )
-                  })()}
-                </div>
-              ) : (
-                <div className="px-5 py-3 space-y-1.5" style={{ borderTop: '1px dashed #d1d5db' }}>
-                  {(receipt.discount > 0 || receipt.serviceCharge > 0) && (
-                    <>
-                      <div className="flex items-baseline justify-between text-sm">
-                        <span style={{ color: '#6b7280' }}>Subtotal</span>
-                        <span className="tabular" style={{ color: '#374151' }}>{formatCurrency(receipt.subtotal)}</span>
-                      </div>
-                      {receipt.discount > 0 && (
-                        <div className="flex items-baseline justify-between text-sm">
-                          <span style={{ color: '#dc2626' }}>Discount</span>
-                          <span className="tabular" style={{ color: '#dc2626' }}>−{formatCurrency(receipt.discount)}</span>
-                        </div>
-                      )}
-                      {receipt.serviceCharge > 0 && (
-                        <div className="flex items-baseline justify-between text-sm">
-                          <span style={{ color: '#374151' }}>Service Charge</span>
-                          <span className="tabular" style={{ color: '#374151' }}>+{formatCurrency(receipt.serviceCharge)}</span>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid #111' }}>
-                    <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#111' }}>Total</span>
-                    <span className="text-2xl font-black tabular" style={{ color: '#111' }}>{formatCurrency(receipt.total)}</span>
-                  </div>
-                </div>
-              )}
-
-              {receipt.cashReceived !== null && receipt.change !== null && (
-                <div className="px-5 pb-3 space-y-1">
-                  <div className="flex items-baseline justify-between text-sm">
-                    <span style={{ color: '#6b7280' }}>Cash</span>
-                    <span className="tabular" style={{ color: '#374151' }}>{formatCurrency(receipt.cashReceived)}</span>
-                  </div>
-                  <div className="flex items-baseline justify-between text-sm font-semibold">
-                    <span style={{ color: '#111' }}>Change</span>
-                    <span className="tabular" style={{ color: '#111' }}>{formatCurrency(receipt.change)}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Footer */}
-              <div className="px-5 pb-5 pt-3 text-center" style={{ borderTop: '1px dashed #d1d5db' }}>
-                <p className="text-[10px] font-semibold" style={{ color: '#9ca3af' }}>Thank you for your order!</p>
-                {receipt.vatRegistered && (
-                  <p className="text-[9px] mt-0.5" style={{ color: '#d1d5db' }}>VAT Registered · Prices are VAT-inclusive</p>
-                )}
-              </div>
-            </div>
+            <ReceiptSlip data={receipt.slip} venueName={venueName} vatRegistered={vatRegistered} profile={profile} />
 
             {/* Kitchen margin summary — owner-facing, hidden from print */}
             {(() => {
               const foodCost   = receipt.items.reduce((s, i) => s + i.qty * i.unitCost, 0)
-              const grossProfit = receipt.total - foodCost
-              const marginPct   = receipt.total > 0 ? (grossProfit / receipt.total) * 100 : null
+              const grossProfit = receipt.slip.total - foodCost
+              const marginPct   = receipt.slip.total > 0 ? (grossProfit / receipt.slip.total) * 100 : null
               if (foodCost === 0) return null
               return (
                 <div className="print:hidden mt-3 rounded-lg bg-surface-2 border border-hair px-3 py-2.5 space-y-1.5">
