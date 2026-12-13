@@ -12,6 +12,7 @@
     "db:studio": "dotenv -e .env.local -- drizzle-kit studio",
     "db:apply-manual": "dotenv -e .env.local -- node scripts/apply-manual-migrations.mjs",
     "db:mark-applied": "dotenv -e .env.local -- node scripts/mark-migration-applied.mjs",
+    "db:seed-demo": "dotenv -e .env.local -- tsx scripts/seed-demo.ts",
     "build:flyer": "node scripts/build-flyer.mjs",
     "build:brochure": "node scripts/build-brochure.mjs",
     "capture:landing": "node scripts/capture-landing.mjs",
