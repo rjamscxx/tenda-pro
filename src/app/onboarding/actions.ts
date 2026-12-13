@@ -1,13 +1,14 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { accounts, users, venues } from '@/lib/db/schema'
+import { accounts, staffInvites, users, venues } from '@/lib/db/schema'
 import { seedDemoBusiness } from '@/lib/demo/seed'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
+import { normalizeEmail } from '@/lib/team'
 
 const DEFAULT_THEME = 'tenda-light'
 
@@ -89,5 +90,61 @@ export async function createVenue(input: CreateVenueInput) {
     sameSite: 'lax',
   })
 
+  redirect('/dashboard')
+}
+
+/**
+ * Joins the business that invited this person, as staff. The invite must be
+ * open and made out to the signed-in user's own confirmed email; nothing about
+ * who they are comes from the browser.
+ */
+export async function acceptStaffInvite(inviteId: string): Promise<{ error?: string } | void> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+
+  const email = normalizeEmail(user.email)
+  if (!email || !user.email_confirmed_at) {
+    return { error: 'Confirm your email address first, then open this page again.' }
+  }
+  if (!z.string().uuid().safeParse(inviteId).success) return { error: 'That invite was not found.' }
+
+  const fullName = typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null
+  const contactNumber = typeof user.user_metadata?.contact_number === 'string' ? user.user_metadata.contact_number : null
+
+  let result: 'joined' | 'missing' | 'has-business'
+  try {
+    result = await db.transaction(async (tx) => {
+      const [invite] = await tx.select().from(staffInvites)
+        .where(and(
+          eq(staffInvites.id, inviteId),
+          eq(staffInvites.email, email),
+          isNull(staffInvites.acceptedAt),
+          isNull(staffInvites.revokedAt),
+        ))
+        .for('update')
+        .limit(1)
+      if (!invite) return 'missing' as const
+
+      const [already] = await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).limit(1)
+      if (already) return 'has-business' as const
+
+      await tx.insert(users).values({
+        id:            user.id,
+        accountId:     invite.accountId,
+        role:          'staff',
+        fullName:      invite.fullName || fullName,
+        email,
+        contactNumber: contactNumber || null,
+      })
+      await tx.update(staffInvites).set({ acceptedAt: new Date() }).where(eq(staffInvites.id, invite.id))
+      return 'joined' as const
+    })
+  } catch (err) {
+    console.error('acceptStaffInvite error:', err)
+    return { error: 'Something went wrong. Please try again.' }
+  }
+
+  if (result === 'missing') return { error: 'That invite was cancelled or already used. Ask the owner to send a new one.' }
   redirect('/dashboard')
 }

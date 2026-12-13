@@ -38,9 +38,10 @@ export default async function SettingsPage() {
 
   const theme = cookieStore.get('tenda-theme')?.value ?? 'tenda-light'
   const isAdmin = checkIsAdmin(authUser)
+  const owner = dbUser.role === 'owner'
 
   const [recentActivity, subRequests, subscribedAccounts] = await Promise.all([
-    db.select({
+    !owner ? Promise.resolve([]) : db.select({
       id: auditLogs.id,
       action: auditLogs.action,
       tableName: auditLogs.tableName,
@@ -75,7 +76,7 @@ export default async function SettingsPage() {
             venueName: venues.name,
           })
           .from(accounts)
-          .innerJoin(users, eq(users.accountId, accounts.id))
+          .innerJoin(users, and(eq(users.accountId, accounts.id), eq(users.role, 'owner')))
           .leftJoin(venues, eq(venues.accountId, accounts.id))
           .where(and(
             eq(accounts.plan, 'pro'),
@@ -106,7 +107,7 @@ export default async function SettingsPage() {
         </div>
         <div>
           <h1 className="text-xl font-semibold text-ink tracking-tight">Settings</h1>
-          <p className="text-sm text-ink-4 mt-0.5">Manage your business and account preferences.</p>
+          <p className="text-sm text-ink-4 mt-0.5">{owner ? 'Manage your business and account preferences.' : 'Your profile and how the app looks on this device.'}</p>
         </div>
       </div>
       <SettingsClient
@@ -114,19 +115,21 @@ export default async function SettingsPage() {
         plan={account.plan}
         planExpiresAt={account.planExpiresAt?.toISOString() ?? null}
         trialStartedAt={account.trialStartedAt?.toISOString() ?? null}
-        canStartTrial={await canStartTrial(account)}
+        canStartTrial={owner && await canStartTrial(account)}
         venue={{
           id: venue.id,
           name: venue.name,
           timezone: venue.timezone,
-          monthlyRevenueGoal: venue.monthlyRevenueGoal,
-          monthlyExpenseBudget: venue.monthlyExpenseBudget,
-          vatRegistered: venue.vatRegistered,
-          dailyRevenueTarget: venue.dailyRevenueTarget,
-          foodCostTarget: venue.foodCostTarget ?? 35,
-          onlineOrderingEnabled: venue.onlineOrderingEnabled,
-          gcashNumber: venue.gcashNumber ?? '',
-          gcashName: venue.gcashName ?? '',
+          // Staff never see the business section, so its targets and GCash
+          // details aren't sent to their browser at all.
+          monthlyRevenueGoal: owner ? venue.monthlyRevenueGoal : 0,
+          monthlyExpenseBudget: owner ? venue.monthlyExpenseBudget : 0,
+          vatRegistered: owner ? venue.vatRegistered : false,
+          dailyRevenueTarget: owner ? venue.dailyRevenueTarget : 0,
+          foodCostTarget: owner ? (venue.foodCostTarget ?? 35) : 35,
+          onlineOrderingEnabled: owner ? venue.onlineOrderingEnabled : false,
+          gcashNumber: owner ? (venue.gcashNumber ?? '') : '',
+          gcashName: owner ? (venue.gcashName ?? '') : '',
         }}
         profile={{ fullName: dbUser.fullName ?? '', email: authUser.email ?? '' }}
         recentActivity={recentActivity.map(r => ({
@@ -138,6 +141,7 @@ export default async function SettingsPage() {
           createdAt: r.createdAt.toISOString(),
         }))}
         isAdmin={isAdmin}
+        isOwner={owner}
         subscribedAccounts={subscribedAccounts}
         subscriptionRequests={subRequests.map(r => ({
           id: r.id,

@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { ingredients } from '@/lib/db/schema'
 import { and, count, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { deleteIngredientForVenue } from '@/lib/ingredient-delete'
 import { isPro, BASIC_INGREDIENT_LIMIT } from '@/lib/plan'
 
@@ -17,7 +18,9 @@ interface IngredientInput {
 }
 
 export async function createIngredient(input: IngredientInput) {
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   if (!input.name.trim()) return { error: 'Name is required.' }
   if (typeof input.costPerUnit !== 'number' || !isFinite(input.costPerUnit) || input.costPerUnit < 0) return { error: 'Cost per unit must be 0 or greater.' }
@@ -43,7 +46,9 @@ export async function createIngredient(input: IngredientInput) {
 }
 
 export async function updateIngredient(id: string, input: IngredientInput) {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   if (typeof input.costPerUnit !== 'number' || !isFinite(input.costPerUnit) || input.costPerUnit < 0) return { error: 'Cost per unit must be 0 or greater.' }
   if (typeof input.stockQty !== 'number' || !isFinite(input.stockQty) || input.stockQty < 0) return { error: 'Stock quantity must be 0 or greater.' }
@@ -63,7 +68,9 @@ export async function updateIngredient(id: string, input: IngredientInput) {
 }
 
 export async function deleteIngredient(id: string): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   const res = await deleteIngredientForVenue(venue.id, id)
   if (res.error) return res
   revalidatePath('/menu')

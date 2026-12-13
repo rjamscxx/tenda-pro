@@ -7,6 +7,7 @@ import {
 import { and, asc, eq, sql, inArray } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { z } from 'zod'
 
 type Kind = 'opening' | 'closing'
@@ -247,7 +248,9 @@ const LabelSchema = z.string().trim().min(1, 'Label is required').max(160)
 export async function addTemplateItem(templateId: string, label: string): Promise<{ error?: string }> {
   const parsedLabel = LabelSchema.safeParse(label)
   if (!parsedLabel.success) return { error: parsedLabel.error.issues[0]?.message ?? 'Invalid label.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [tpl] = await db.select({ id: checklistTemplates.id })
     .from(checklistTemplates)
@@ -273,7 +276,9 @@ export async function addTemplateItem(templateId: string, label: string): Promis
 export async function updateTemplateItem(itemId: string, label: string): Promise<{ error?: string }> {
   const parsedLabel = LabelSchema.safeParse(label)
   if (!parsedLabel.success) return { error: parsedLabel.error.issues[0]?.message ?? 'Invalid label.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   await db.execute(sql`
     UPDATE checklist_items SET label = ${parsedLabel.data}
@@ -286,7 +291,9 @@ export async function updateTemplateItem(itemId: string, label: string): Promise
 }
 
 export async function deleteTemplateItem(itemId: string): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   await db.execute(sql`
     DELETE FROM checklist_items
     WHERE id = ${itemId}

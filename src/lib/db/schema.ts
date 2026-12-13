@@ -50,6 +50,22 @@ export const users = pgTable('users', {
   createdAt:     timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('users_account_idx').on(t.accountId), index('users_email_idx').on(t.email)])
 
+// ── Staff invites ────────────────────────────────────────────────────────────
+// An owner invites a teammate by email. When someone signs up with that email
+// (confirmed by Supabase), onboarding offers to join this account as staff
+// instead of creating a new business. Created in supabase/migrations-manual/0014.
+
+export const staffInvites = pgTable('staff_invites', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  accountId:  uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  email:      text('email').notNull(), // stored lowercase
+  fullName:   text('full_name'),
+  invitedBy:  uuid('invited_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt:  timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  revokedAt:  timestamp('revoked_at', { withTimezone: true }),
+}, (t) => [index('staff_invites_account_idx').on(t.accountId), index('staff_invites_email_idx').on(t.email)])
+
 // ── Venues (1 per account in v1; schema is multi-venue ready) ────────────────
 
 export const venues = pgTable('venues', {

@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { employees } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { isPro } from '@/lib/plan'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -30,7 +31,9 @@ export async function addEmployee(input: EmployeeInput): Promise<{ error?: strin
   const parsed = EmployeeSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
   try {
-    const { venue, account } = await requireVenue()
+    const { venue, account, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
     await db.insert(employees).values({
       venueId:       venue.id,
@@ -55,7 +58,9 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
   const parsed = EmployeeSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
   try {
-    const { venue } = await requireVenue()
+    const { venue, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     const [row] = await db.select().from(employees).where(eq(employees.id, id)).limit(1)
     if (!row || row.venueId !== venue.id) return { error: 'Not found' }
     await db.update(employees).set({
@@ -78,7 +83,9 @@ export async function updateEmployee(id: string, input: EmployeeInput): Promise<
 
 export async function toggleEmployeeActive(id: string): Promise<{ error?: string }> {
   try {
-    const { venue } = await requireVenue()
+    const { venue, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     const [row] = await db.select().from(employees).where(and(eq(employees.id, id), eq(employees.venueId, venue.id))).limit(1)
     if (!row) return { error: 'Not found' }
     await db.update(employees).set({ isActive: !row.isActive, updatedAt: new Date() }).where(and(eq(employees.id, id), eq(employees.venueId, venue.id)))

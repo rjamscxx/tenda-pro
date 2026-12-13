@@ -7,7 +7,16 @@ import SignupForm from './SignupForm'
 
 export const metadata = { title: 'Create account — Tenda Pro' }
 
-export default async function SignupPage() {
+export default async function SignupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ email?: string | string[]; invite?: string | string[] }>
+}) {
+  const params = await searchParams
+  const rawEmail = typeof params.email === 'string' ? params.email.trim().slice(0, 254) : ''
+  const defaultEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : ''
+  const invited = params.invite === '1'
+
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (user) redirect('/dashboard')
@@ -32,11 +41,15 @@ export default async function SignupPage() {
             <Wordmark className="text-[17px]" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold text-ink">Start for free</h1>
-            <p className="text-sm text-ink-3">Track sales, costs, and staff — all in one place.</p>
+            <h1 className="text-2xl font-semibold text-ink">{invited ? 'Join your team' : 'Start for free'}</h1>
+            <p className="text-sm text-ink-3">
+              {invited
+                ? 'Create your login with the email your manager invited. After you confirm it, you can join the business.'
+                : 'Track sales, costs, and staff — all in one place.'}
+            </p>
           </div>
         </div>
-        <SignupForm />
+        <SignupForm defaultEmail={defaultEmail} />
       </div>
     </div>
   )

@@ -8,7 +8,10 @@ import { SITE_URL } from '@/lib/site'
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || SITE_URL).replace(/\/+$/, '')
 
 export async function POST(req: NextRequest) {
-  const { account, authUser } = await requireVenue()
+  const { account, authUser, dbUser } = await requireVenue()
+  if (dbUser.role !== 'owner') {
+    return NextResponse.json({ error: 'Only the business owner can change the plan.' }, { status: 403 })
+  }
   const { searchParams } = new URL(req.url)
   const billing = searchParams.get('billing') === 'annual' ? 'annual' : 'monthly'
 

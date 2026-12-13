@@ -50,7 +50,7 @@ const NAV_SECTIONS: { label: string; items: NavItemDef[] }[] = [
       { href: '/inventory', label: 'Inventory', icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.5"/><path d="M5 8h6M5 5.5h6M5 10.5h3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><circle cx="12" cy="10.5" r="1" fill="currentColor" opacity=".6"/></svg>
       )},
-      { href: '/suppliers', label: 'Suppliers', proOnly: true, icon: (
+      { href: '/suppliers', label: 'Suppliers', proOnly: true, ownerOnly: true, icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="5" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.5"/><path d="M11 8h1.5l1.5 3v2H11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><circle cx="4" cy="13" r="1.5" stroke="currentColor" strokeWidth="1.3"/><circle cx="12" cy="13" r="1.5" stroke="currentColor" strokeWidth="1.3"/><path d="M4 5V3.5h6V5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
       )},
       { href: '/waste', label: 'Waste Log', proOnly: true, icon: (
@@ -61,14 +61,17 @@ const NAV_SECTIONS: { label: string; items: NavItemDef[] }[] = [
   {
     label: 'People',
     items: [
-      { href: '/employees', label: 'Employees', proOnly: true, icon: (
+      { href: '/employees', label: 'Employees', proOnly: true, ownerOnly: true, icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5.5" r="2.5" stroke="currentColor" strokeWidth="1.5"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M11.5 7a2 2 0 100-4M13.5 14c0-1.93-1.12-3.6-2.75-4.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
       )},
-      { href: '/shifts', label: 'Shifts', proOnly: true, icon: (
+      { href: '/shifts', label: 'Shifts', proOnly: true, ownerOnly: true, icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5"/><polyline points="8 4 8 8 11 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
       )},
-      { href: '/payroll', label: 'Payroll', proOnly: true, icon: (
+      { href: '/payroll', label: 'Payroll', proOnly: true, ownerOnly: true, icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="5" width="13" height="8.5" rx="1.5" stroke="currentColor" strokeWidth="1.5"/><path d="M5 5V3.5h6V5M8 8.5v.5m0 1.5v.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/><circle cx="8" cy="9.75" r="1.5" stroke="currentColor" strokeWidth="1.3"/></svg>
+      )},
+      { href: '/team', label: 'Team', proOnly: true, ownerOnly: true, icon: (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5.5" r="2.5" stroke="currentColor" strokeWidth="1.5"/><path d="M1 14c0-2.76 2.24-5 5-5s5 2.24 5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><path d="M12.5 4.5v4M10.5 6.5h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
       )},
     ],
   },
@@ -277,7 +280,7 @@ export default function Sidebar({ venueName, venues, activeVenueId, fullName, ro
         </button>
       </div>
 
-      {/* Main nav — staff role doesn't see ownerOnly items (Reports, Analytics) */}
+      {/* Main nav — staff role doesn't see ownerOnly items (money, people, reports) */}
       <nav className="relative z-10 flex-1 py-3 px-2 space-y-4 overflow-y-auto scrollbar-thin">
         {NAV_SECTIONS.map(section => {
           const visible = section.items.filter(it =>

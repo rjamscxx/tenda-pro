@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { isOwner } from '@/lib/permissions'
 import { db } from '@/lib/db'
 import { employees, shifts, payrollRuns } from '@/lib/db/schema'
 import { and, eq, asc, gte, desc } from 'drizzle-orm'
@@ -12,6 +14,8 @@ export const metadata = { title: 'Shifts — Tenda Pro' }
 
 export default async function ShiftsPage() {
   const { venue, account, dbUser } = await requireVenue()
+  // Pay rates, payouts and supplier costs are the owner's to see.
+  if (!isOwner(dbUser)) redirect('/dashboard')
 
   if (!isPro(account)) {
     return <ProLockPage feature="Shifts & Attendance" hasUsedTrial={!(await canStartTrial(account))} />
@@ -84,7 +88,7 @@ export default async function ShiftsPage() {
         employees={employeeData}
         shifts={shiftData}
         payrollRuns={payrollRunData}
-        isOwner={dbUser.role === 'owner'}
+        isOwner
       />
     </div>
   )

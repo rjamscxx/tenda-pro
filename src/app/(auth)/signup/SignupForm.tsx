@@ -23,9 +23,9 @@ function isValidPhone(raw: string): boolean {
   return /^(\+?\d{10,13})$/.test(v)
 }
 
-export default function SignupForm() {
+export default function SignupForm({ defaultEmail = '' }: { defaultEmail?: string }) {
   const router = useRouter()
-  const [email, setEmail]                 = useState('')
+  const [email, setEmail]                 = useState(defaultEmail)
   const [contactNumber, setContactNumber] = useState('')
   const [password, setPassword]           = useState('')
   const [showPass, setShowPass]           = useState(false)

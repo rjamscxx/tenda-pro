@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { isOwner } from '@/lib/permissions'
 import { db } from '@/lib/db'
 import { suppliers, ingredients } from '@/lib/db/schema'
 import { eq, sql } from 'drizzle-orm'
@@ -11,7 +13,9 @@ export const revalidate = 30
 export const metadata = { title: 'Suppliers — Tenda Pro' }
 
 export default async function SuppliersPage() {
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  // Pay rates, payouts and supplier costs are the owner's to see.
+  if (!isOwner(dbUser)) redirect('/dashboard')
   if (!isPro(account)) {
     return <ProLockPage feature="Suppliers" hasUsedTrial={!(await canStartTrial(account))} />
   }

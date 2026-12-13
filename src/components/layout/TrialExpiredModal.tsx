@@ -120,7 +120,7 @@ export default function TrialExpiredModal({ trialExpired, userEmail, userFullNam
                 </p>
                 <button
                   disabled={isPending}
-                  onClick={() => startTransition(() => downgradeTofree())}
+                  onClick={() => startTransition(async () => { await downgradeTofree() })}
                   className="w-full py-2 rounded-lg text-sm font-medium border border-hair text-ink-3 hover:border-accent hover:text-accent transition-colors disabled:opacity-60"
                 >
                   {isPending ? 'Updating…' : 'Continue with Basic — Free →'}
@@ -279,7 +279,7 @@ export default function TrialExpiredModal({ trialExpired, userEmail, userFullNam
             <p className="text-xs text-ink-4">In the meantime you can keep using Basic features.</p>
             <button
               disabled={isPending}
-              onClick={() => startTransition(() => downgradeTofree())}
+              onClick={() => startTransition(async () => { await downgradeTofree() })}
               className="w-full py-2 rounded-lg text-sm font-medium border border-hair text-ink-3 hover:border-accent hover:text-accent transition-colors disabled:opacity-60"
             >
               {isPending ? 'Updating…' : 'Continue with Basic for now →'}

@@ -5,6 +5,7 @@ import { payrollRuns, payrollItems, expenses, shifts, employees } from '@/lib/db
 import { and, eq, gte, lte, ne, sql, inArray } from 'drizzle-orm'
 import { isPro } from '@/lib/plan'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { revalidatePath } from 'next/cache'
 
 export interface PayrollItemInput {
@@ -24,7 +25,9 @@ export interface PayrollRunInput {
 
 export async function createPayrollRun(input: PayrollRunInput): Promise<{ error?: string; id?: string }> {
   try {
-    const { venue, account } = await requireVenue()
+    const { venue, account, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
 
     if (input.items.length === 0) return { error: 'Add at least one employee to the payroll run' }
@@ -107,7 +110,9 @@ export async function summarizeShiftsForPeriod(
   excludeRunId?: string,
 ): Promise<{ summary?: ShiftSummary[]; overlaps?: OverlappingRun[]; error?: string }> {
   try {
-    const { venue } = await requireVenue()
+    const { venue, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     const billableFilter = sql`${shifts.status} in ('present','late')`
     const [rows, overlapRows] = await Promise.all([
       db
@@ -163,6 +168,8 @@ export async function summarizeShiftsForPeriod(
 export async function logPayrollAsExpense(runId: string): Promise<{ error?: string }> {
   try {
     const { venue, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     const [run] = await db.select().from(payrollRuns)
       .where(and(eq(payrollRuns.id, runId), eq(payrollRuns.venueId, venue.id)))
       .limit(1)
@@ -190,7 +197,9 @@ export async function logPayrollAsExpense(runId: string): Promise<{ error?: stri
 
 export async function deletePayrollRun(id: string): Promise<{ error?: string }> {
   try {
-    const { venue } = await requireVenue()
+    const { venue, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     const [row] = await db.select().from(payrollRuns).where(eq(payrollRuns.id, id)).limit(1)
     if (!row || row.venueId !== venue.id) return { error: 'Not found' }
     await db.delete(payrollRuns).where(eq(payrollRuns.id, id))

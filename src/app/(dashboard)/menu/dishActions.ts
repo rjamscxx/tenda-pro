@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { dishes, recipeItems, ingredients } from '@/lib/db/schema'
 import { and, count, eq, inArray } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { writeAudit } from '@/lib/audit'
 import { isPro, BASIC_DISH_LIMIT } from '@/lib/plan'
 import { z } from 'zod'
@@ -32,6 +33,8 @@ export async function createDish(input: DishInput) {
   const parsed = DishSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
   const { dbUser, venue, account } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   if (!isPro(account)) {
     const [{ total }] = await db.select({ total: count() }).from(dishes).where(eq(dishes.venueId, venue.id))
@@ -63,7 +66,9 @@ export async function createDish(input: DishInput) {
 export async function updateDish(id: string, input: DishInput) {
   const parsed = DishSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   await db.update(dishes)
     .set({
@@ -80,6 +85,8 @@ export async function updateDish(id: string, input: DishInput) {
 
 export async function deleteDish(id: string) {
   const { dbUser, venue } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [old] = await db.select({ name: dishes.name, price: dishes.price })
     .from(dishes)
@@ -103,7 +110,9 @@ export async function deleteDish(id: string) {
 }
 
 export async function toggleDishActive(id: string) {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [dish] = await db.select({ isActive: dishes.isActive })
     .from(dishes)
@@ -141,7 +150,9 @@ export async function saveRecipe(dishId: string, items: { ingredientId: string; 
   if (!z.string().uuid().safeParse(dishId).success) return { error: 'Invalid dish ID.' }
   const parsedItems = z.array(RecipeItemSchema).safeParse(items)
   if (!parsedItems.success) return { error: parsedItems.error.issues[0]?.message ?? 'Invalid recipe items.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [dish] = await db.select().from(dishes)
     .where(and(eq(dishes.id, dishId), eq(dishes.venueId, venue.id)))

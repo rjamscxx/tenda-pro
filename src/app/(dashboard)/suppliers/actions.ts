@@ -5,6 +5,7 @@ import { suppliers, ingredients } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { isPro } from '@/lib/plan'
 import { z } from 'zod'
 
@@ -27,7 +28,9 @@ export async function addSupplier(input: {
 }): Promise<{ error?: string }> {
   const parsed = SupplierSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (!isPro(account)) return { error: PRO_ONLY }
 
   await db.insert(suppliers).values({
@@ -53,7 +56,9 @@ export async function updateSupplier(id: string, input: {
 }): Promise<{ error?: string }> {
   const parsed = SupplierSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (!isPro(account)) return { error: PRO_ONLY }
 
   const [row] = await db.select({ id: suppliers.id })
@@ -79,7 +84,9 @@ export async function updateSupplier(id: string, input: {
 }
 
 export async function deleteSupplier(id: string): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [row] = await db.select({ id: suppliers.id })
     .from(suppliers)
@@ -100,7 +107,9 @@ export async function deleteSupplier(id: string): Promise<{ error?: string }> {
 }
 
 export async function assignSupplierToIngredient(ingredientId: string, supplierId: string | null): Promise<{ error?: string }> {
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (supplierId && !isPro(account)) return { error: PRO_ONLY }
 
   if (supplierId) {

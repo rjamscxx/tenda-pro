@@ -7,6 +7,7 @@ import { venues } from '@/lib/db/schema'
 import { eq, and, count } from 'drizzle-orm'
 import { requireVenue, ACTIVE_VENUE_COOKIE } from '@/lib/queries/auth'
 import { isPremium } from '@/lib/plan'
+import { ownerOnlyError } from '@/lib/permissions'
 import { purgeVenue } from '@/lib/venue-purge'
 import { z } from 'zod'
 
@@ -53,7 +54,9 @@ export async function addVenue(input: VenueInput): Promise<{ error?: string; ven
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
 
   try {
-    const { account } = await requireVenue()
+    const { account, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
 
     if (!isPremium(account)) {
       const [{ c }] = await db
@@ -94,7 +97,9 @@ export async function addVenue(input: VenueInput): Promise<{ error?: string; ven
  */
 export async function deleteVenue(venueId: string): Promise<{ error?: string }> {
   try {
-    const { account, venues: userVenues } = await requireVenue()
+    const { account, venues: userVenues, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     if (userVenues.length <= 1) {
       return { error: 'You need at least one venue. Add another before deleting this one.' }
     }

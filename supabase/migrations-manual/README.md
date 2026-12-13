@@ -26,6 +26,8 @@ re-running on a partially-set-up DB is safe.
    `auth.users` for existing rows. The drizzle-generated `0004_quiet_human_robot`
    also adds the column (with `ADD COLUMN`, not `IF NOT EXISTS`); this file's
    `IF NOT EXISTS` makes it safe to apply in either order.
+4. `0014_staff_invites.sql` — `staff_invites` table for staff logins (owner
+   invites a teammate by email), with RLS on and no public policies.
 
 ## Fresh-install setup
 

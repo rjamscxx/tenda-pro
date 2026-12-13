@@ -478,9 +478,11 @@ interface Props {
   isAdmin?: boolean
   subscriptionRequests?: SubRequest[]
   subscribedAccounts?: SubscribedAccount[]
+  /** Staff only see their own profile, appearance and install. */
+  isOwner?: boolean
 }
 
-export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, canStartTrial, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts }: Props) {
+export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, canStartTrial, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts, isOwner = true }: Props) {
   const router = useRouter()
   const toast = useToast()
   const [active, setActive] = useState(initialTheme)
@@ -645,6 +647,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
   return (
     <div className="space-y-5">
 
+      {isOwner && (<>
       {/* ── Venue ────────────────────────────────────────────────────── */}
       <section className="card-enter card-d1 glass card-glow lift rounded-xl p-6 space-y-5">
         <div className="flex items-center gap-2.5">
@@ -892,6 +895,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
       </section>
 
       <QRModal open={qrOpen} onClose={() => setQrOpen(false)} venueId={venue.id} venueName={venue.name} />
+      </>)}
 
       {/* ── Account ──────────────────────────────────────────────────── */}
       <section className="card-enter card-d2 glass card-glow lift rounded-xl p-6 space-y-5">
@@ -932,6 +936,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
         </form>
       </section>
 
+      {isOwner && (<>
       {/* ── Subscription ─────────────────────────────────────────────── */}
       <section id="plan" className="glass card-glow lift rounded-xl p-6 space-y-5">
         <div className="flex items-start justify-between gap-4">
@@ -981,7 +986,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
             {effectivePlan !== 'free' && (
               <button
                 disabled={isPending}
-                onClick={() => startTransition(() => downgradeTofree())}
+                onClick={() => startTransition(async () => { await downgradeTofree() })}
                 className="text-xs text-ink-4 hover:text-danger transition-colors active:scale-[0.9] disabled:opacity-60"
               >
                 {isPending ? 'Updating…' : 'Downgrade to Basic'}
@@ -1043,6 +1048,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
 
         </div>
       </section>
+      </>)}
 
       {/* ── Admin: Subscribed Accounts ───────────────────────────────── */}
       {isAdmin && subscribedAccounts && (
@@ -1298,6 +1304,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
         </div>
       </section>
 
+      {isOwner && (<>
       {/* ── Activity Feed ────────────────────────────────────────── */}
       <section className="glass card-glow lift rounded-xl p-6 space-y-4">
         <div>
@@ -1327,6 +1334,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
           </div>
         )}
       </section>
+      </>)}
 
       {/* ── Install App ──────────────────────────────────────────────── */}
       <section className="glass card-glow lift rounded-xl p-6 space-y-4">
@@ -1337,6 +1345,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
         <InstallButton />
       </section>
 
+      {isOwner && (<>
       {/* ── Danger Zone ──────────────────────────────────────────────── */}
       <section className="border border-red-500/30 bg-red-500/5 rounded-2xl p-6 space-y-4">
         <div>
@@ -1358,6 +1367,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
           </button>
         </div>
       </section>
+      </>)}
 
       {/* ── Delete Account Modal ──────────────────────────────────────── */}
       {showDeleteModal && (

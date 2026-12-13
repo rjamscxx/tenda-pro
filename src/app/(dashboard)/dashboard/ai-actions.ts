@@ -9,7 +9,7 @@ import { getOrGenerateTodayPush } from '@/lib/ai/todayPush'
  * button. Premium-only. Forces regeneration.
  */
 export async function refreshTodayPush(): Promise<string | null> {
-  const { venue, account } = await requireVenue()
-  if (!isPremium(account)) return null
+  const { venue, account, dbUser } = await requireVenue()
+  if (!isPremium(account) || dbUser.role !== 'owner') return null
   return getOrGenerateTodayPush(account.id, venue.id, true)
 }

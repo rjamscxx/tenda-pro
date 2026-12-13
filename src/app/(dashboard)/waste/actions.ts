@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { wasteLogs, ingredients } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { isPro } from '@/lib/plan'
 import { revalidatePath } from 'next/cache'
 
@@ -58,7 +59,9 @@ export async function logWaste(input: WasteInput): Promise<{ error?: string }> {
 
 export async function deleteWaste(id: string): Promise<{ error?: string }> {
   try {
-    const { venue } = await requireVenue()
+    const { venue, dbUser } = await requireVenue()
+    const ownerErr = ownerOnlyError(dbUser)
+    if (ownerErr) return { error: ownerErr }
     const [row] = await db.select().from(wasteLogs).where(eq(wasteLogs.id, id)).limit(1)
     if (!row || row.venueId !== venue.id) return { error: 'Not found' }
     await db.delete(wasteLogs).where(eq(wasteLogs.id, id))

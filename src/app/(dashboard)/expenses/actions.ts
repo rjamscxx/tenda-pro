@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { expenses } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { writeAudit } from '@/lib/audit'
 
 interface ExpenseInput {
@@ -51,6 +52,8 @@ export async function createExpense(input: ExpenseInput) {
 
 export async function updateExpense(expenseId: string, input: ExpenseInput) {
   const { dbUser, venue } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   if (!input.amount || input.amount <= 0) return { error: 'Enter a valid amount.' }
 
@@ -85,6 +88,8 @@ export async function updateExpense(expenseId: string, input: ExpenseInput) {
 
 export async function deleteExpense(expenseId: string) {
   const { dbUser, venue } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [old] = await db.select().from(expenses)
     .where(and(eq(expenses.id, expenseId), eq(expenses.venueId, venue.id)))

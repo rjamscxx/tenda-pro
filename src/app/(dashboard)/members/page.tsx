@@ -3,7 +3,7 @@ import { requireVenue } from '@/lib/queries/auth'
 import { isAdmin as checkIsAdmin } from '@/lib/admin'
 import { db } from '@/lib/db'
 import { accounts, users, venues } from '@/lib/db/schema'
-import { eq, desc } from 'drizzle-orm'
+import { eq, desc, and } from 'drizzle-orm'
 
 export const metadata = { title: 'Members — Tenda Pro' }
 
@@ -48,7 +48,7 @@ export default async function MembersPage() {
       venueName:      venues.name,
     })
     .from(accounts)
-    .innerJoin(users, eq(users.accountId, accounts.id))
+    .innerJoin(users, and(eq(users.accountId, accounts.id), eq(users.role, 'owner')))
     .leftJoin(venues, eq(venues.accountId, accounts.id))
     .orderBy(desc(accounts.createdAt))
 

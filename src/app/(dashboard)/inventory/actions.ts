@@ -5,6 +5,7 @@ import { ingredients, auditLogs, expenses } from '@/lib/db/schema'
 import { and, count, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { deleteIngredientForVenue } from '@/lib/ingredient-delete'
 import { isPro, BASIC_INGREDIENT_LIMIT } from '@/lib/plan'
 import { z } from 'zod'
@@ -32,7 +33,9 @@ export async function addIngredient(input: {
 }) {
   const parsed = IngredientSchema.extend({ stockQty: z.number().min(0).finite() }).safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   // Same Basic-plan cap as the Menu page, so it can't be skipped from here.
   if (!isPro(account)) {
@@ -63,7 +66,9 @@ export async function updateIngredient(id: string, input: {
 }): Promise<{ error?: string }> {
   const parsed = IngredientSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   const [row] = await db.select({ id: ingredients.id })
     .from(ingredients)
@@ -85,7 +90,9 @@ export async function updateIngredient(id: string, input: {
 }
 
 export async function deleteIngredient(ingredientId: string): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   const res = await deleteIngredientForVenue(venue.id, ingredientId)
   if (res.error) return res
   revalidatePath('/inventory')
