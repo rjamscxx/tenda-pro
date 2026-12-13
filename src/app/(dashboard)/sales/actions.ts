@@ -2,9 +2,28 @@
 
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db'
-import { sales, saleItems, recipeItems, ingredients, dishes } from '@/lib/db/schema'
+import { sales, saleItems, ingredients, dishes } from '@/lib/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ingredientUsage } from '@/lib/stock'
+import { z } from 'zod'
+
+const MAX_LINES = 100
+
+const SaleSchema = z.object({
+  channel:       z.enum(['dine_in', 'takeout', 'delivery', 'other']),
+  total:         z.number().int().positive('Enter a valid amount.').max(100_000_000),
+  note:          z.string().max(500).default(''),
+  items:         z.array(z.object({
+    dishId:    z.string().uuid(),
+    qty:       z.number().int().min(1).max(1000),
+    unitPrice: z.number().int().min(0),
+    unitCost:  z.number().int().min(0),
+  })).max(MAX_LINES, 'That order has too many lines.'),
+  isPaid:        z.boolean().optional(),
+  customerName:  z.string().max(80).optional(),
+  sendToKitchen: z.boolean().optional(),
+})
 
 interface OrderItem {
   dishId: string
@@ -23,9 +42,19 @@ interface SaleInput {
   sendToKitchen?: boolean // POS sets true for dine_in/takeout — surfaces on /kds
 }
 
-export async function logSale(input: SaleInput) {
+export async function logSale(raw: SaleInput) {
   const { dbUser, venue } = await requireVenue()
-  if (!input.total || input.total <= 0) return { error: 'Enter a valid amount.' }
+  const parsed = SaleSchema.safeParse(raw)
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the sale and try again.' }
+  const input = parsed.data
+
+  // Only dishes from this venue can be sold here.
+  if (input.items.length > 0) {
+    const ids = [...new Set(input.items.map(i => i.dishId))]
+    const owned = await db.select({ id: dishes.id }).from(dishes)
+      .where(and(eq(dishes.venueId, venue.id), inArray(dishes.id, ids)))
+    if (owned.length !== ids.length) return { error: 'One of those dishes was not found. Refresh and try again.' }
+  }
 
   await db.transaction(async tx => {
     const [saleRow] = await tx
@@ -54,25 +83,7 @@ export async function logSale(input: SaleInput) {
       )
 
       // Auto-deduct ingredients from stock for each dish sold
-      const dishIds = input.items.map(i => i.dishId)
-      const recipes = await tx
-        .select({
-          dishId:       recipeItems.dishId,
-          ingredientId: recipeItems.ingredientId,
-          qty:          recipeItems.qty,
-        })
-        .from(recipeItems)
-        .where(inArray(recipeItems.dishId, dishIds))
-
-      // Aggregate total deduction per ingredient across all order items
-      const deductions = new Map<string, number>()
-      for (const recipe of recipes) {
-        const sold = input.items.find(i => i.dishId === recipe.dishId)
-        if (!sold) continue
-        const total = Number(recipe.qty) * sold.qty
-        deductions.set(recipe.ingredientId, (deductions.get(recipe.ingredientId) ?? 0) + total)
-      }
-
+      const deductions = await ingredientUsage(tx, input.items)
       for (const [ingredientId, deduction] of deductions) {
         await tx
           .update(ingredients)
@@ -106,18 +117,27 @@ export async function getSaleItems(saleId: string) {
     .where(and(eq(saleItems.saleId, saleId), eq(sales.venueId, venue.id)))
 }
 
-export async function toggleSalePaid(saleId: string) {
+/**
+ * Flip a counter sale between paid and unpaid. Online orders are excluded:
+ * their paid flag also records whether stock was taken out, so they change
+ * only through Confirm or Reject.
+ */
+export async function toggleSalePaid(saleId: string): Promise<{ error?: string }> {
   const { venue } = await requireVenue()
-  await db.execute(sql`
-    UPDATE sales SET is_paid = NOT is_paid
-    WHERE id = ${saleId} AND venue_id = ${venue.id}
-  `)
+  const updated = await db.update(sales)
+    .set({ isPaid: sql`NOT ${sales.isPaid}` })
+    .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id), eq(sales.isOnline, false)))
+    .returning({ id: sales.id })
   revalidatePath('/sales')
   revalidatePath('/dashboard')
+  if (updated.length === 0) return { error: 'Online orders change only through Confirm or Reject.' }
+  return {}
 }
 
 /**
  * Mark every currently-unpaid sale in this venue as paid in one round-trip.
+ * Pending online orders are left alone: they are settled with Confirm, which
+ * also takes the stock out.
  * Used by the "Settle all unpaid" header button on the sales screen and
  * during end-of-day close-out.
  */
@@ -125,7 +145,7 @@ export async function settleAllUnpaid() {
   const { venue } = await requireVenue()
   const res = await db.execute(sql`
     UPDATE sales SET is_paid = true
-    WHERE venue_id = ${venue.id} AND is_paid = false
+    WHERE venue_id = ${venue.id} AND is_paid = false AND is_online = false
     RETURNING id
   `)
   revalidatePath('/sales')
@@ -141,33 +161,21 @@ export async function deleteSale(saleId: string) {
   await db.transaction(async tx => {
     // Verify sale belongs to this venue
     const [sale] = await tx
-      .select({ id: sales.id })
+      .select({ id: sales.id, isOnline: sales.isOnline, isPaid: sales.isPaid })
       .from(sales)
       .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id)))
       .limit(1)
     if (!sale) return
 
-    // Fetch sale items to know what to restore
-    const items = await tx
-      .select({ dishId: saleItems.dishId, qty: saleItems.qty })
-      .from(saleItems)
-      .where(eq(saleItems.saleId, saleId))
+    // A pending online order never took stock out, so there is none to put back.
+    const tookStock = !(sale.isOnline && !sale.isPaid)
+    if (tookStock) {
+      const items = await tx
+        .select({ dishId: saleItems.dishId, qty: saleItems.qty })
+        .from(saleItems)
+        .where(eq(saleItems.saleId, saleId))
 
-    if (items.length > 0) {
-      const dishIds = items.map(i => i.dishId).filter(Boolean) as string[]
-      const recipes = await tx
-        .select({ dishId: recipeItems.dishId, ingredientId: recipeItems.ingredientId, qty: recipeItems.qty })
-        .from(recipeItems)
-        .where(inArray(recipeItems.dishId, dishIds))
-
-      const restorations = new Map<string, number>()
-      for (const recipe of recipes) {
-        const item = items.find(i => i.dishId === recipe.dishId)
-        if (!item) continue
-        const total = Number(recipe.qty) * item.qty
-        restorations.set(recipe.ingredientId, (restorations.get(recipe.ingredientId) ?? 0) + total)
-      }
-
+      const restorations = await ingredientUsage(tx, items)
       for (const [ingredientId, amount] of restorations) {
         await tx
           .update(ingredients)

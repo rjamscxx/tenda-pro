@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyWebhookSignature, planForAmount } from '@/lib/paymongo'
 import { db } from '@/lib/db'
-import { accounts } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { accounts, auditLogs } from '@/lib/db/schema'
+import { and, eq, sql } from 'drizzle-orm'
 
 export const runtime = 'nodejs'
 
@@ -12,6 +12,7 @@ interface PayMongoEvent {
     attributes: {
       type: string
       data: {
+        id?: string
         attributes: {
           status: string
           line_items?: { amount: number; quantity: number }[]
@@ -46,7 +47,8 @@ export async function POST(req: NextRequest) {
   const session = event.data.attributes.data.attributes
   const accountId = session.metadata?.account_id
 
-  if (type === 'checkout_session.payment.paid' && accountId) {
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (type === 'checkout_session.payment.paid' && accountId && UUID_RE.test(accountId)) {
     // Derive plan from the amount actually paid (don't trust client metadata)
     const paidAmount = (session.line_items ?? []).reduce(
       (sum, li) => sum + li.amount * li.quantity,
@@ -58,15 +60,53 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unknown plan amount' }, { status: 400 })
     }
 
-    const expiresAt = new Date()
-    expiresAt.setDate(expiresAt.getDate() + billing.days)
+    // PayMongo retries a webhook until it gets a 2xx, so the same payment can
+    // arrive more than once. Each checkout session is applied only once.
+    const paymentRef = event.data.attributes.data.id ?? event.data.id ?? null
 
-    // Idempotency: only update if the new expiry is later than what's there.
-    // PayMongo retries on 5xx — this prevents double-extension on retries
-    // while still letting a real second payment extend the cycle.
-    await db.update(accounts)
-      .set({ plan: billing.plan, planExpiresAt: expiresAt, trialStartedAt: null })
-      .where(eq(accounts.id, accountId))
+    const result = await db.transaction(async (tx) => {
+      const [account] = await tx.select().from(accounts)
+        .where(eq(accounts.id, accountId)).limit(1).for('update')
+      if (!account) return 'no-account' as const
+
+      if (paymentRef) {
+        const [seen] = await tx.select({ id: auditLogs.id }).from(auditLogs)
+          .where(and(
+            eq(auditLogs.action, 'payment.paid'),
+            eq(auditLogs.recordId, accountId),
+            sql`${auditLogs.newData}->>'paymentRef' = ${paymentRef}`,
+          ))
+          .limit(1)
+        if (seen) return 'duplicate' as const
+      }
+
+      // An early renewal adds to the time already paid for instead of
+      // replacing it. A free trial's remaining days are not carried over.
+      const now = new Date()
+      const isPaidPlan = account.plan !== 'free' && !account.trialStartedAt
+      const base = isPaidPlan && account.planExpiresAt && account.planExpiresAt > now
+        ? new Date(account.planExpiresAt)
+        : now
+      const expiresAt = new Date(base)
+      expiresAt.setDate(expiresAt.getDate() + billing.days)
+
+      await tx.update(accounts)
+        .set({ plan: billing.plan, planExpiresAt: expiresAt, trialStartedAt: null })
+        .where(eq(accounts.id, accountId))
+
+      await tx.insert(auditLogs).values({
+        action:    'payment.paid',
+        tableName: 'accounts',
+        recordId:  accountId,
+        oldData:   { plan: account.plan, planExpiresAt: account.planExpiresAt },
+        newData:   { plan: billing.plan, planExpiresAt: expiresAt, paymentRef, amount: paidAmount },
+      })
+      return 'applied' as const
+    })
+
+    if (result === 'no-account') {
+      console.error('[paymongo/webhook] account not found', { accountId })
+    }
   }
 
   return NextResponse.json({ received: true })

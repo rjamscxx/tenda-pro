@@ -326,15 +326,16 @@ export default function SalesClient({
     const nextPaid = !currentPaid
     setPaidOverride(prev => ({ ...prev, [saleId]: nextPaid }))
     startTransition(() => {
-      toggleSalePaid(saleId).then(() => {
+      toggleSalePaid(saleId).then((res) => {
+        if (res?.error) throw new Error(res.error)
         toast(nextPaid ? 'Marked paid' : 'Marked unpaid', 'info')
-      }).catch(() => {
+      }).catch((e: unknown) => {
         setPaidOverride(prev => {
           const next = { ...prev }
           delete next[saleId]
           return next
         })
-        toast('Failed to update', 'error')
+        toast(e instanceof Error && e.message ? e.message : 'Failed to update', 'error')
       })
     })
   }

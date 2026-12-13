@@ -27,6 +27,27 @@ describe('verifyWebhookSignature', () => {
     expect(verifyWebhookSignature(body, sig)).toBe(true)
   })
 
+  it('accepts a live-mode event, signed in li with te left empty', () => {
+    const body = JSON.stringify({ data: { attributes: { type: 'checkout_session.payment.paid', livemode: true } } })
+    const ts = freshTimestamp()
+    const hash = createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')
+    expect(verifyWebhookSignature(body, `t=${ts},te=,li=${hash}`)).toBe(true)
+  })
+
+  it('accepts a test-mode event, signed in te with li left empty', () => {
+    const body = JSON.stringify({ data: { attributes: { type: 'checkout_session.payment.paid', livemode: false } } })
+    const ts = freshTimestamp()
+    const hash = createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')
+    expect(verifyWebhookSignature(body, `t=${ts},te=${hash},li=`)).toBe(true)
+  })
+
+  it('rejects a live-mode header whose li does not match', () => {
+    const body = '{}'
+    const ts = freshTimestamp()
+    const good = createHmac('sha256', SECRET).update(`${ts}.${body}`).digest('hex')
+    expect(verifyWebhookSignature(body, `t=${ts},te=${good},li=${'0'.repeat(64)}`)).toBe(false)
+  })
+
   it('returns false when signature is tampered', () => {
     const body = JSON.stringify({ data: {} })
     const sig = makeSignature(body, freshTimestamp())
@@ -38,7 +59,7 @@ describe('verifyWebhookSignature', () => {
     expect(verifyWebhookSignature(body, 'te=abc123')).toBe(false)
   })
 
-  it('returns false when te is missing', () => {
+  it('returns false when both te and li are missing', () => {
     const body = '{}'
     expect(verifyWebhookSignature(body, `t=${freshTimestamp()}`)).toBe(false)
   })

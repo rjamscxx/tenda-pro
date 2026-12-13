@@ -15,7 +15,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tenda Light is now a dashboard theme (21 in all) and the default: new accounts, and any device with no saved theme, open in it. Onboarding no longer switches the theme by business type; Ember stays available in Settings.
 - Cards, shadows and the active menu item get soft warm shadows on Tenda Light instead of the dark-screen ones.
 
+### Security
+- Setting up a business now uses the signed-in user's own id and email. Before, the browser sent them, so anyone could create accounts and 14-day Pro trials in someone else's name. Business name, contact number and theme are checked too.
+- Pro-only actions (employees, payroll, waste log, shifts) are now checked on the server as well as hidden in the menu, so a Basic account can't call them directly.
+- The Inventory page now applies the Basic plan's 15-ingredient cap, as the Menu page already did.
+- A subscription request is filed under the signed-in user's email, so an admin activation upgrades the right account. Receipt links must point to our own storage.
+- Payroll runs only accept employees from the same venue, and sales only accept dishes from the same venue.
+
 ### Fixed
+- PayMongo live payments: webhooks signed in live mode (`li`) are now accepted. Before, only test-mode signatures passed, so real payments would not have upgraded anyone.
+- The PayMongo webhook applies each payment once, even when PayMongo sends it again, and an early renewal adds to the days already paid for instead of replacing them.
+- After checkout, PayMongo returns customers to the live site instead of localhost when NEXT_PUBLIC_APP_URL isn't set.
+- Deleting a venue works when it has recipes or payroll (it failed on those before), and runs in one transaction. Deleting an account now removes every venue on it, not only the open one.
+- Deleting a pending online order no longer adds stock back that was never taken out. The same dish on two lines of one order now takes out stock for both.
+- Online orders can't be flipped to paid or unpaid from the sales list (that skipped the stock update); they use Confirm or Reject. Confirming an order that was already handled now says so.
+- Logging a sale checks the channel, quantities, line count and total on the server.
+- Error messages no longer show raw database errors when adding or deleting a venue.
 - PayMongo checkout now charges the advertised prices: ₱399/month and ₱4,000/year (were ₱10 and ₱300 test amounts). Receipt name reads "Tenda Pro" instead of "Tenda Pro Pro".
 - Landing copy matches the app: 14 days of Pro at signup (was "No trial period"), 20 themes everywhere (was 21+4, 25 and 36), free plan labelled "Basic · Free" to match Settings and the FAQ.
 - Public links, emails, sitemap, robots and the social image use `NEXT_PUBLIC_SITE_URL`, defaulting to tenda-pro.vercel.app, because tenda.ph is not connected yet.

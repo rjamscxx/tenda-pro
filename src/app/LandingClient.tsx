@@ -805,7 +805,7 @@ export default function LandingClient() {
           <div ref={themeCountRef} className="px-8 py-10 lp-fade-up">
             <p className="text-[clamp(2rem,4vw,2.8rem)] font-semibold tracking-tighter text-accent leading-none tabular">{themeCountVal}</p>
             <p className="text-sm font-medium text-ink mt-3">restaurant-specific themes</p>
-            <p className="text-xs text-ink-4 mt-1">Ember, Truffle, Iced Matcha, Porcelain and 16 more</p>
+            <p className="text-xs text-ink-4 mt-1">Tenda Light, Ember, Truffle, Iced Matcha and 17 more</p>
           </div>
           <div className="px-8 py-10 md:pr-0 lp-fade-up">
             <p className="text-[clamp(2rem,4vw,2.8rem)] font-semibold tracking-tighter text-accent leading-none">Free</p>
@@ -1127,7 +1127,7 @@ export default function LandingClient() {
               Your dashboard, your style.
             </h2>
             <p className="text-base text-ink-3 mt-4 leading-relaxed max-w-[52ch] mx-auto">
-              Pick a theme to preview it. Ten dark and ten light palettes, each made for a different kind of food business. You choose yours anytime in Settings.
+              Pick a theme to preview it. Tenda Light is the default, plus ten dark and ten light palettes, each made for a different kind of food business. You choose yours anytime in Settings.
             </p>
           </div>
 

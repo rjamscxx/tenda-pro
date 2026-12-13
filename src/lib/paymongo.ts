@@ -80,9 +80,11 @@ export function verifyWebhookSignature(rawBody: string, sigHeader: string): bool
     if (idx > 0) parts[part.slice(0, idx)] = part.slice(idx + 1)
   })
 
+  // PayMongo signs live-mode events in `li` and test-mode events in `te`;
+  // the other field is left empty. Use whichever one is filled in.
   const timestamp = parts['t']
-  const signature = parts['te']
-  if (!timestamp || !signature) return false
+  const signature = parts['li'] || parts['te']
+  if (!timestamp || !signature || !/^[0-9a-f]+$/i.test(signature)) return false
 
   // Reject stale timestamps before doing any HMAC work
   const tsSeconds = Number(timestamp)

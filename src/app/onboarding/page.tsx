@@ -40,8 +40,6 @@ export default async function OnboardingPage() {
           <p className="text-sm text-ink-3">You can change this later in Settings.</p>
         </div>
         <OnboardingForm
-          userId={user.id}
-          email={user.email ?? ''}
           contactNumber={
             // Captured from the signup form into auth user_metadata so the
             // owner doesn't have to re-type it during onboarding.

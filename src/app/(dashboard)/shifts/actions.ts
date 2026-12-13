@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { shifts, employees } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro } from '@/lib/plan'
 import {
   SHIFT_TYPES, type ShiftTypeKey, type ShiftStatusKey,
   hourlyRateCents, computeGrossPayCents, hoursBetween,
@@ -24,7 +25,8 @@ interface ShiftInput {
 
 /** Insert or update a shift for an employee on a given date. */
 export async function saveShift(input: ShiftInput) {
-  const { venue, dbUser } = await requireVenue()
+  const { venue, dbUser, account } = await requireVenue()
+  if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
 
   const [emp] = await db.select()
     .from(employees)
