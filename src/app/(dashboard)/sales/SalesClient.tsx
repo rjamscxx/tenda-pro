@@ -682,7 +682,7 @@ export default function SalesClient({
                       {formatCurrency(sale.total)}
                     </span>
 
-                    {!sale.isOnline && (
+                    {isOwner && !sale.isOnline && (
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); openEdit(sale) }}

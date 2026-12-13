@@ -121,6 +121,10 @@ type EditSaleInput = Pick<SaleInput, 'channel' | 'total' | 'note' | 'items' | 'i
  */
 export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ error?: string }> {
   const { dbUser, venue } = await requireVenue()
+  // Changing a past sale changes the day's takings, so it's the owner's call,
+  // like deleting one. Staff ring up a new sale instead.
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (!z.string().uuid().safeParse(saleId).success) return { error: 'Sale not found.' }
   const parsed = EditSaleSchema.safeParse(raw)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the sale and try again.' }
