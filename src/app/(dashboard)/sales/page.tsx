@@ -1,16 +1,48 @@
 import { db } from '@/lib/db'
 import { sales, dishes, saleItems } from '@/lib/db/schema'
-import { eq, desc, and, asc, inArray } from 'drizzle-orm'
+import { eq, desc, and, asc, inArray, gte, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { zonedParts, zonedMidnight } from '@/lib/tz'
 import SalesClient from './SalesClient'
 
 export const metadata = { title: 'Sales — Tenda Pro' }
 
-export default async function SalesPage() {
-  const { venue } = await requireVenue()
+const PERIOD_VALUES = ['today', 'week', 'month', 'all'] as const
+type Period = typeof PERIOD_VALUES[number]
 
-  const [salesRows, dishRows, pendingRows] = await Promise.all([
-    db.select().from(sales).where(eq(sales.venueId, venue.id)).orderBy(desc(sales.soldAt)),
+// The list shows this many sales at first and grows by the same step, so a
+// venue with years of history never sends every sale to the browser at once.
+const PAGE_SIZE = 200
+const MAX_ROWS  = 5000
+
+export default async function SalesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ period?: string; show?: string }>
+}) {
+  const { venue } = await requireVenue()
+  const params = await searchParams
+  const period: Period = (PERIOD_VALUES as readonly string[]).includes(params.period ?? '')
+    ? params.period as Period
+    : 'month'
+  const requested = Number.parseInt(params.show ?? '', 10)
+  const show = Number.isFinite(requested)
+    ? Math.min(MAX_ROWS, Math.max(PAGE_SIZE, Math.ceil(requested / PAGE_SIZE) * PAGE_SIZE))
+    : PAGE_SIZE
+
+  // Start of the chosen period at the venue's own midnight.
+  const tz = venue.timezone
+  const now = zonedParts(new Date(), tz)
+  const since = period === 'today' ? zonedMidnight(tz, now.year, now.month, now.day)
+    : period === 'week'  ? zonedMidnight(tz, now.year, now.month, now.day - 6)
+    : period === 'month' ? zonedMidnight(tz, now.year, now.month, 1)
+    : null
+  const inPeriod = since
+    ? and(eq(sales.venueId, venue.id), gte(sales.soldAt, since))
+    : eq(sales.venueId, venue.id)
+
+  const [salesRowsPlusOne, dishRows, pendingRows, periodTotals, openTabs, anySale] = await Promise.all([
+    db.select().from(sales).where(inPeriod).orderBy(desc(sales.soldAt)).limit(show + 1),
     db.query.dishes.findMany({
       where: and(eq(dishes.venueId, venue.id), eq(dishes.isActive, true)),
       with: { recipeItems: { with: { ingredient: true } } },
@@ -21,7 +53,24 @@ export default async function SalesPage() {
       .from(sales)
       .where(and(eq(sales.venueId, venue.id), eq(sales.isOnline, true), eq(sales.isPaid, false)))
       .orderBy(desc(sales.soldAt)),
+    // Totals for the whole period by channel and paid status, so the header
+    // stays exact even when only the newest sales are listed.
+    db.select({
+      channel: sales.channel,
+      isPaid:  sales.isPaid,
+      count:   sql<string>`count(*)`,
+      total:   sql<string>`coalesce(sum(${sales.total}::bigint), 0)`,
+    }).from(sales).where(inPeriod).groupBy(sales.channel, sales.isPaid),
+    // Every open counter tab, whatever its date. "Settle all" marks these paid.
+    db.select({
+      count: sql<string>`count(*)`,
+      total: sql<string>`coalesce(sum(${sales.total}::bigint), 0)`,
+    }).from(sales).where(and(eq(sales.venueId, venue.id), eq(sales.isPaid, false), eq(sales.isOnline, false))),
+    // Whether the venue has ever logged a sale, for the first-run empty state.
+    db.select({ id: sales.id }).from(sales).where(eq(sales.venueId, venue.id)).limit(1),
   ])
+  const hasMore   = salesRowsPlusOne.length > show
+  const salesRows = hasMore ? salesRowsPlusOne.slice(0, show) : salesRowsPlusOne
 
   // Items for pending online orders, joined to dish names.
   const pendingItemRows = pendingRows.length > 0
@@ -120,7 +169,18 @@ export default async function SalesPage() {
 
   return (
     <div className="flex flex-col h-full">
-      <SalesClient sales={data} dishes={dishOptions} pendingOrders={pendingOrders} />
+      <SalesClient
+        sales={data}
+        dishes={dishOptions}
+        pendingOrders={pendingOrders}
+        period={period}
+        shown={show}
+        hasMore={hasMore}
+        pageSize={PAGE_SIZE}
+        periodTotals={periodTotals.map(t => ({ channel: t.channel, isPaid: t.isPaid, count: Number(t.count), total: Number(t.total) }))}
+        hasAnySales={anySale.length > 0}
+        openTabs={{ count: Number(openTabs[0]?.count ?? 0), total: Number(openTabs[0]?.total ?? 0) }}
+      />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useOptimistic, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
 import { logSale, updateSale, deleteSale, toggleSalePaid, settleAllUnpaid } from './actions'
@@ -222,10 +222,24 @@ export default function SalesClient({
   sales,
   dishes,
   pendingOrders,
+  period: serverPeriod,
+  shown,
+  hasMore,
+  pageSize,
+  periodTotals,
+  openTabs,
+  hasAnySales,
 }: {
   sales: Sale[]
   dishes: DishOption[]
   pendingOrders: PendingOrder[]
+  period: Period
+  shown: number
+  hasMore: boolean
+  pageSize: number
+  periodTotals: { channel: string; isPaid: boolean; count: number; total: number }[]
+  openTabs: { count: number; total: number }
+  hasAnySales: boolean
 }) {
   const toast = useToast()
   const router = useRouter()
@@ -245,14 +259,35 @@ export default function SalesClient({
   // The sale being corrected, or null when the modal logs a new one.
   const [editing, setEditing]         = useState<Sale | null>(null)
   const editHasDeletedDish = !!editing && editing.items.some(i => !i.dishId)
-  const [period, setPeriod]           = useState<Period>(() => {
-    if (typeof window === 'undefined') return 'all'
+  // The server loads only the chosen period. The chip switches at once while
+  // the new period loads, then the server's answer takes over.
+  const [period, setOptimisticPeriod] = useOptimistic<Period>(serverPeriod)
+  const [loadingList, startListTransition] = useTransition()
+
+  function goTo(nextPeriod: Period, nextShown?: number) {
+    const params = new URLSearchParams({ period: nextPeriod })
+    if (nextShown && nextShown > pageSize) params.set('show', String(nextShown))
+    startListTransition(() => {
+      setOptimisticPeriod(nextPeriod)
+      router.replace(`/sales?${params.toString()}`, { scroll: false })
+    })
+  }
+
+  function choosePeriod(nextPeriod: Period) {
+    try { localStorage.setItem('tenda-sales-period', nextPeriod) } catch {}
+    goTo(nextPeriod)
+  }
+
+  // Coming to /sales without a period in the link opens the one picked last time.
+  useEffect(() => {
+    if (searchParams.get('period')) return
     try {
       const saved = localStorage.getItem('tenda-sales-period') as Period | null
-      if (saved && PERIODS.some(p => p.value === saved)) return saved
+      if (saved && saved !== serverPeriod && PERIODS.some(p => p.value === saved)) goTo(saved)
     } catch {}
-    return 'all'
-  })
+    // Runs once on arrival; later changes come from the chips.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [chanFilter, setChanFilter] = useState<string>('all')
   const [paidFilter, setPaidFilter] = useState<PaidFilter>('all')
 
@@ -334,9 +369,11 @@ export default function SalesClient({
   }
 
   function handleSettleAll() {
-    const unpaidIds = byPeriod.filter(s => !(paidOverride[s.id] ?? s.isPaid)).map(s => s.id)
-    if (!unpaidIds.length) return
-    if (!confirm(`Mark ${unpaidIds.length} unpaid sale${unpaidIds.length === 1 ? '' : 's'} as paid (${formatCurrency(unpaidTotal)})?`)) return
+    // Settle all marks every open counter tab paid, from any date, so the
+    // count and amount come from the server's total, not just this page.
+    const unpaidIds = sales.filter(s => !s.isOnline && !(paidOverride[s.id] ?? s.isPaid)).map(s => s.id)
+    if (openTabs.count === 0) return
+    if (!confirm(`Mark ${openTabs.count} unpaid sale${openTabs.count === 1 ? '' : 's'} as paid (${formatCurrency(unpaidTotal)})?`)) return
     // Optimistic: flip every unpaid override to true
     setPaidOverride(prev => {
       const next = { ...prev }
@@ -403,11 +440,19 @@ export default function SalesClient({
         const paid = paidOverride[s.id] ?? s.isPaid
         return paidFilter === 'paid' ? paid : !paid
       })
-  const periodTotal = displayed.reduce((s, r) => s + r.total, 0)
-  const unpaidTotal = byPeriod.reduce((s, r) => {
-    const paid = paidOverride[r.id] ?? r.isPaid
-    return paid ? s : s + r.total
-  }, 0)
+  // When the whole period is loaded, totals come from the rows (so paid
+  // toggles show at once). When only the newest are loaded, they come from
+  // the server's totals for the full period.
+  const matchingTotals = periodTotals.filter(t =>
+    (chanFilter === 'all' || t.channel === chanFilter) &&
+    (paidFilter === 'all' || (paidFilter === 'paid' ? t.isPaid : !t.isPaid)))
+  const periodTotal = hasMore
+    ? matchingTotals.reduce((s, t) => s + t.total, 0)
+    : displayed.reduce((s, r) => s + r.total, 0)
+  const entryCount = hasMore
+    ? matchingTotals.reduce((s, t) => s + t.count, 0)
+    : displayed.length
+  const unpaidTotal = openTabs.total
   const periodLabel = PERIODS.find(p => p.value === period)?.label ?? 'All time'
 
   return (
@@ -436,7 +481,7 @@ export default function SalesClient({
               )}
             </div>
             <p className="text-sm text-ink-4 mt-0.5">
-              <span className="tabular">{displayed.length}</span> entries
+              <span className="tabular">{entryCount}</span> {entryCount === 1 ? 'entry' : 'entries'}
               <span className="mx-1.5 text-hair-2">·</span>
               {periodLabel}: <span className="tabular text-accent font-medium">{formatCurrency(periodTotal)}</span>
               {unpaidTotal > 0 && (
@@ -481,7 +526,8 @@ export default function SalesClient({
         {PERIODS.map(p => (
           <button
             key={p.value}
-            onClick={() => { setPeriod(p.value); try { localStorage.setItem('tenda-sales-period', p.value) } catch {} }}
+            onClick={() => choosePeriod(p.value)}
+            aria-pressed={period === p.value}
             className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors active:scale-[0.97] ${
               period === p.value
                 ? 'bg-ink border-ink text-canvas shadow-sm'
@@ -553,7 +599,7 @@ export default function SalesClient({
         )}
 
         {displayed.length === 0 ? (
-          period === 'all' && paidFilter === 'all' && chanFilter === 'all' ? (
+          !hasAnySales ? (
             <EmptyState
               icon={<svg width="26" height="26" viewBox="0 0 26 26" fill="none"><path d="M3 19L9 11l5 5 8-10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>}
               title="No sales yet"
@@ -570,7 +616,7 @@ export default function SalesClient({
             />
           )
         ) : (
-          <div className="divide-y divide-hair">
+          <div className={`divide-y divide-hair transition-opacity ${loadingList ? 'opacity-60' : ''}`}>
             {displayed.map(sale => {
               const paid = paidOverride[sale.id] ?? sale.isPaid
               return (
@@ -701,10 +747,22 @@ export default function SalesClient({
             {/* Period total footer */}
             <div className="px-6 py-3 bg-surface-2/40 flex items-center justify-between text-xs">
               <span className="text-ink-4 font-medium">
-                {periodLabel} · {displayed.length} {displayed.length === 1 ? 'entry' : 'entries'}
+                {periodLabel} · {entryCount} {entryCount === 1 ? 'entry' : 'entries'}
+                {hasMore && <> · showing the newest {sales.length}</>}
               </span>
               <span className="tabular font-semibold text-ink">{formatCurrency(periodTotal)}</span>
             </div>
+            {hasMore && (
+              <div className="px-6 py-4 flex justify-center">
+                <button
+                  onClick={() => goTo(period, shown + pageSize)}
+                  disabled={loadingList}
+                  className="btn-secondary px-4 py-2 text-xs font-medium disabled:opacity-60"
+                >
+                  {loadingList ? 'Loading…' : `Show ${pageSize} older sales`}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
