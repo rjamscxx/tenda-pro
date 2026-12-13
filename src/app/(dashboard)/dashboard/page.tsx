@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { sales, expenses, ingredients, saleItems, dishes, wasteLogs } from '@/lib/db/schema'
+import { sales, expenses, ingredients, saleItems, dishes, wasteLogs, shifts, payrollRuns } from '@/lib/db/schema'
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPremium } from '@/lib/plan'
@@ -404,6 +404,23 @@ export default async function DashboardPage() {
   const laborCost = Number(expensesAgg[0].catLabor)
   const laborPct  = revenueMonth > 0 ? (laborCost / revenueMonth) * 100 : null
 
+  // Wages from this month's shifts that no payroll run covers yet. Labor % only
+  // counts what was paid, so this shows what's still owed beside it.
+  const unpaidWages = showFin
+    ? Number((await db
+        .select({ total: sql<string>`coalesce(sum(${shifts.grossPay}::bigint), 0)` })
+        .from(shifts)
+        .where(and(
+          eq(shifts.venueId, venue.id),
+          gte(shifts.shiftDate, monthStartStr),
+          sql`not exists (
+            select 1 from ${payrollRuns}
+            where ${payrollRuns.venueId} = ${venue.id}
+              and ${shifts.shiftDate} between ${payrollRuns.periodStart} and ${payrollRuns.periodEnd}
+          )`,
+        )))[0]?.total ?? 0)
+    : 0
+
   // Today's opening/closing checklist progress — single indexed read pair.
   const checklistSummary = await getTodayChecklistSummary()
 
@@ -750,6 +767,11 @@ export default async function DashboardPage() {
               <span className="text-[10px] text-ink-4">
                 {laborCost > 0 ? `${formatCurrency(laborCost)} MTD` : 'no labor logged'}
               </span>
+              {unpaidWages > 0 && (
+                <Link href="/payroll" className="block text-[10px] text-warn hover:underline">
+                  +{formatCurrency(unpaidWages)} in shifts not yet on payroll
+                </Link>
+              )}
             </div>
           )}
         </div>

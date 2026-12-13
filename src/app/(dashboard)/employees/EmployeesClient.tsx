@@ -253,8 +253,8 @@ export default function EmployeesClient({ employees }: Props) {
                   </td>
                   <td className="px-4 py-3 text-ink-4 hidden md:table-cell">{formatDate(emp.startDate)}</td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-col gap-1">
-                      <span className={emp.isActive ? 'badge badge-accent' : 'badge'}>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className={emp.isActive ? 'badge badge-success' : 'badge'}>
                         {emp.isActive ? 'Active' : 'Inactive'}
                       </span>
                       {emp.weekShifts.count > 0 && (

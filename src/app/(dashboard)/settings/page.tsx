@@ -96,7 +96,7 @@ export default async function SettingsPage() {
   ])
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl w-full space-y-5">
+    <div className="p-4 sm:p-6 max-w-2xl w-full mx-auto space-y-5">
       <div className="card-enter card-d0 glass rounded-xl px-5 py-4 flex items-center gap-3">
         <div className="w-8 h-8 rounded-lg bg-accent-dim flex items-center justify-center shrink-0 text-accent">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none">

@@ -233,6 +233,12 @@ export async function deleteAccount() {
   const ownerErr = ownerOnlyError(dbUser)
   if (ownerErr) return { error: ownerErr }
 
+  // Staff logins on this account are removed too, so a former cashier can't
+  // sign in to an empty account or reuse the email on another one.
+  const memberIds = (await db.select({ id: users.id }).from(users).where(eq(users.accountId, account.id)))
+    .map(u => u.id)
+    .filter(id => id !== authUser.id)
+
   // Every venue on the account goes, not only the one that is open, and all
   // of it happens in one transaction so a failure leaves nothing half-deleted.
   await db.transaction(async (tx) => {
@@ -247,6 +253,10 @@ export async function deleteAccount() {
 
   // Remove the Supabase sign-in last, once the data is gone.
   const adminClient = createAdminClient()
+  for (const id of memberIds) {
+    const { error: memberErr } = await adminClient.auth.admin.deleteUser(id)
+    if (memberErr) console.error('[deleteAccount] staff sign-in delete failed:', memberErr.message)
+  }
   const { error } = await adminClient.auth.admin.deleteUser(authUser.id)
   if (error) console.error('[deleteAccount] auth user delete failed:', error.message)
 

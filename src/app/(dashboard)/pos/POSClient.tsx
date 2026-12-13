@@ -231,10 +231,10 @@ export default function POSClient({
               </svg>
             </div>
             <span className="text-sm font-semibold text-ink">POS</span>
-            <span className="text-xs text-ink-4">·</span>
-            <span className="text-sm text-ink-4 truncate">{venueName}</span>
+            <span className="hidden sm:inline text-xs text-ink-4">·</span>
+            <span className="hidden sm:inline text-sm text-ink-4 truncate">{venueName}</span>
             <div className="flex-1" />
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-4 pointer-events-none" width="12" height="12" viewBox="0 0 12 12" fill="none">
                 <circle cx="5" cy="5" r="3.5" stroke="currentColor" strokeWidth="1.3"/>
                 <path d="M8 8l2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
@@ -244,10 +244,10 @@ export default function POSClient({
                 value={dishSearch}
                 onChange={e => setDishSearch(e.target.value)}
                 placeholder="Search dishes…"
-                className="pl-7 pr-3 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink placeholder:text-ink-4 w-36 focus:outline-none focus:border-accent transition-colors"
+                className="pl-7 pr-3 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink placeholder:text-ink-4 w-full sm:w-36 focus:outline-none focus:border-accent transition-colors"
               />
             </div>
-            <span className="text-xs text-ink-4 tabular">
+            <span className="hidden md:inline text-xs text-ink-4 tabular whitespace-nowrap">
               {new Date().toLocaleString('en-PH', {
                 timeZone: 'Asia/Manila', month: 'short', day: 'numeric',
                 hour: '2-digit', minute: '2-digit',
