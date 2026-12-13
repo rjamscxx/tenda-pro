@@ -12,6 +12,7 @@ import Figure from '@/components/ui/Figure'
 import { getOrGenerateTodayPush } from '@/lib/ai/todayPush'
 import { refreshTodayPush } from './ai-actions'
 import { getTodayChecklistSummary } from '../checklists/actions'
+import { zonedParts, zonedMidnight } from '@/lib/tz'
 import Link from 'next/link'
 
 export const metadata = { title: 'Dashboard — Tenda Pro' }
@@ -38,26 +39,30 @@ export default async function DashboardPage() {
   const tz = venue.timezone
 
   // ── Date helpers ──────────────────────────────────────────────────────────
-  const nowLocal      = new Date(new Date().toLocaleString('en-US', { timeZone: tz }))
-  const todayStart    = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate())
-  const tomorrowStart = new Date(todayStart); tomorrowStart.setDate(tomorrowStart.getDate() + 1)
-  const yesterdayStart = new Date(todayStart); yesterdayStart.setDate(yesterdayStart.getDate() - 1)
-  const monthStart    = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), 1)
-  const lastMonthStart = new Date(nowLocal.getFullYear(), nowLocal.getMonth() - 1, 1)
+  // Each boundary is the real instant of local midnight at the venue, so a
+  // sale at 7 AM Manila counts toward today even though the server is on UTC.
+  const nowParts      = zonedParts(new Date(), tz)
+  const dayAt = (offsetDays: number, dayOfMonth = nowParts.day, monthOffset = 0) =>
+    zonedMidnight(tz, nowParts.year, nowParts.month + monthOffset, dayOfMonth + offsetDays)
+  const todayStart    = dayAt(0)
+  const tomorrowStart = dayAt(1)
+  const yesterdayStart = dayAt(-1)
+  const monthStart    = dayAt(0, 1)
+  const lastMonthStart = dayAt(0, 1, -1)
   // YYYY-MM-DD strings are compared against PG `date` columns (expenses.expensedAt,
   // waste_logs.wastedAt) which store venue-local calendar dates. Always pass
   // {timeZone: tz} so the comparison is correct regardless of where the function runs.
   const monthStartStr     = monthStart.toLocaleDateString('en-CA', { timeZone: tz })
   const lastMonthStartStr = lastMonthStart.toLocaleDateString('en-CA', { timeZone: tz })
 
-  const thirtyDaysAgo = new Date(todayStart); thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29)
+  const thirtyDaysAgo = dayAt(-29)
   const thirtyDaysAgoStr = thirtyDaysAgo.toLocaleDateString('en-CA', { timeZone: tz })
-  const sevenDaysAgo    = new Date(todayStart); sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6)
+  const sevenDaysAgo    = dayAt(-6)
   const sevenDaysAgoStr = sevenDaysAgo.toLocaleDateString('en-CA', { timeZone: tz })
   const yesterdayDateStr = yesterdayStart.toLocaleDateString('en-CA', { timeZone: tz })
-  const daysFromMonday  = (nowLocal.getDay() + 6) % 7
-  const weekStart       = new Date(nowLocal.getFullYear(), nowLocal.getMonth(), nowLocal.getDate() - daysFromMonday)
-  const lastWeekStart   = new Date(weekStart); lastWeekStart.setDate(lastWeekStart.getDate() - 7)
+  const daysFromMonday  = (nowParts.weekday + 6) % 7
+  const weekStart       = dayAt(-daysFromMonday)
+  const lastWeekStart   = dayAt(-daysFromMonday - 7)
 
   // ── Queries (7 consolidated) ──────────────────────────────────────────────
   const todayDateStr = todayStart.toLocaleDateString('en-CA', { timeZone: tz })
@@ -201,7 +206,7 @@ export default async function DashboardPage() {
   const lastMonthNet      = revenueLastMonth - lastMonthExpenses
   const netDelta          = delta(netProfit, lastMonthNet)
   const expensesDelta     = delta(totalExpensesMonth, lastMonthExpenses)
-  const monthLabel        = monthStart.toLocaleDateString('en-US', { month: 'long' })
+  const monthLabel        = monthStart.toLocaleDateString('en-US', { month: 'long', timeZone: tz })
 
   const todayDelta = delta(revenueToday, revenueYesterday)
   const monthDelta = delta(revenueMonth, revenueLastMonth)
@@ -212,7 +217,7 @@ export default async function DashboardPage() {
 
   const wasteMap = new Map(wasteByDayRows.map(r => [r.wastedAt, Number(r.total)]))
   const wasteTrend = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(sevenDaysAgo); d.setDate(d.getDate() + i)
+    const d = dayAt(-6 + i)
     const dateStr = d.toLocaleDateString('en-CA', { timeZone: tz })
     return { date: dateStr, amount: wasteMap.get(dateStr) ?? 0 }
   })
@@ -269,7 +274,7 @@ export default async function DashboardPage() {
     expMap.set(row.expensedAt, (expMap.get(row.expensedAt) ?? 0) + Number(row.amount))
   }
   const chartData: ChartPoint[] = Array.from({ length: 30 }, (_, i) => {
-    const d = new Date(thirtyDaysAgo); d.setDate(d.getDate() + i)
+    const d = dayAt(-29 + i)
     const date = d.toLocaleDateString('en-CA', { timeZone: tz })
     return { date, revenue: Math.round((revMap.get(date) ?? 0) / 100), expenses: Math.round((expMap.get(date) ?? 0) / 100) }
   })
