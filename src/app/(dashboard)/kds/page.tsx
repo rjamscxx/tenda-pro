@@ -1,5 +1,6 @@
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro } from '@/lib/plan'
+import { canStartTrial } from '@/lib/queries/trial'
 import ProLockPage from '@/components/ui/ProLockPage'
 import { getActiveTickets } from './actions'
 import KdsClient from './KdsClient'
@@ -13,7 +14,7 @@ export default async function KdsPage() {
     return (
       <ProLockPage
         feature="Kitchen Display"
-        hasUsedTrial={!!account.trialStartedAt}
+        hasUsedTrial={!(await canStartTrial(account))}
       />
     )
   }

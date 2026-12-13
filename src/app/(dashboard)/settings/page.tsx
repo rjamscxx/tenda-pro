@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import { requireVenue } from '@/lib/queries/auth'
+import { canStartTrial } from '@/lib/queries/trial'
 import { db } from '@/lib/db'
 import { auditLogs, accounts, users, venues } from '@/lib/db/schema'
 import { eq, desc, and, isNull, isNotNull } from 'drizzle-orm'
@@ -113,6 +114,7 @@ export default async function SettingsPage() {
         plan={account.plan}
         planExpiresAt={account.planExpiresAt?.toISOString() ?? null}
         trialStartedAt={account.trialStartedAt?.toISOString() ?? null}
+        canStartTrial={await canStartTrial(account)}
         venue={{
           id: venue.id,
           name: venue.name,

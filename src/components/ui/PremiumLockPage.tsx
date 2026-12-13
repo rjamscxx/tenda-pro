@@ -12,7 +12,7 @@ const PRO_FEATURES = [
   'Everything else in Pro',
 ]
 
-export default function PremiumLockPage() {
+export default function PremiumLockPage({ hasUsedTrial = false }: { hasUsedTrial?: boolean }) {
   const router = useRouter()
   const [loading, setLoading] = useState<'trial' | 'monthly' | 'annual' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -72,13 +72,15 @@ export default function PremiumLockPage() {
         </div>
 
         <div className="space-y-3">
-          <button
-            disabled={!!loading}
-            onClick={handleTrial}
-            className="block w-full text-center px-6 py-3 btn-primary rounded-xl font-semibold text-sm disabled:opacity-60"
-          >
-            {loading === 'trial' ? 'Activating…' : 'Start 14-day free trial →'}
-          </button>
+          {!hasUsedTrial && (
+            <button
+              disabled={!!loading}
+              onClick={handleTrial}
+              className="block w-full text-center px-6 py-3 btn-primary rounded-xl font-semibold text-sm disabled:opacity-60"
+            >
+              {loading === 'trial' ? 'Activating…' : 'Start 14-day free trial →'}
+            </button>
+          )}
           <button
             disabled={!!loading}
             onClick={() => handleActivate('monthly')}

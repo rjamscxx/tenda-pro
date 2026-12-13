@@ -5,6 +5,9 @@ import { sales, saleItems, dishes } from '@/lib/db/schema'
 import { and, eq, ne, asc, inArray } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro } from '@/lib/plan'
+
+const PRO_ONLY = 'Kitchen Display is a Pro feature. Upgrade in Settings to keep using it.'
 
 export interface KdsTicket {
   saleId:        string
@@ -27,7 +30,8 @@ export interface KdsTicket {
  * Uses the partial index sales_venue_kitchen_active_idx for cheap polling.
  */
 export async function getActiveTickets(): Promise<KdsTicket[]> {
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+  if (!isPro(account)) return []
 
   const ticketRows = await db
     .select({
@@ -84,7 +88,8 @@ async function transitionTicket(
   saleId: string,
   to: 'new' | 'preparing' | 'ready' | 'served',
 ): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+  if (!isPro(account)) return { error: PRO_ONLY }
 
   const set: Record<string, unknown> = { kitchenStatus: to }
   const now = new Date()

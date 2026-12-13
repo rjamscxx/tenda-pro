@@ -3,6 +3,7 @@ import { wasteLogs, ingredients } from '@/lib/db/schema'
 import { eq, desc } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro } from '@/lib/plan'
+import { canStartTrial } from '@/lib/queries/trial'
 import ProLockPage from '@/components/ui/ProLockPage'
 import WasteClient from './WasteClient'
 
@@ -13,7 +14,7 @@ export default async function WastePage() {
   const { venue, account } = await requireVenue()
 
   if (!isPro(account)) {
-    return <ProLockPage feature="Waste Log" hasUsedTrial={!!account.trialStartedAt} />
+    return <ProLockPage feature="Waste Log" hasUsedTrial={!(await canStartTrial(account))} />
   }
 
   const [rows, ingredientRows] = await Promise.all([

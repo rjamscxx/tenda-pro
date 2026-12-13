@@ -4,6 +4,7 @@ import { and, eq, gte } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro as checkPro } from '@/lib/plan'
 import { canSeeFinancials } from '@/lib/permissions'
+import { canStartTrial } from '@/lib/queries/trial'
 import PremiumLockPage from '@/components/ui/PremiumLockPage'
 import AnalyticsClient from './AnalyticsClient'
 import { redirect } from 'next/navigation'
@@ -31,7 +32,7 @@ export default async function AnalyticsPage() {
   if (!canSeeFinancials(dbUser)) redirect('/dashboard')
 
   if (!checkPro(account)) {
-    return <PremiumLockPage />
+    return <PremiumLockPage hasUsedTrial={!(await canStartTrial(account))} />
   }
 
   const tz = venue.timezone || 'Asia/Manila'

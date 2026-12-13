@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deliveries now show in the Inventory movement history alongside manual adjustments.
 
 ### Changed
+- Default opening and closing checklists use wording that fits any food business (rice, containers, condiments, cooking or brewing), not only a coffee shop.
 - Sales loads only the chosen period (This month by default) and the newest 200 sales in it, with "Show 200 older sales" for more, so the page stays fast as history grows. The header's entry count and total still cover the whole period, and switching period remembers your last choice.
 - The "Pre-fill" option at sign-up now loads a starter version of the sample carinderia (menu, stock, suppliers, a week of sales and checklists) in place of the small coffee-shop demo.
 - The Settings upgrade card now says 14-day free trial, matching the trial's real length.
@@ -30,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cards, shadows and the active menu item get soft warm shadows on Tenda Light instead of the dark-screen ones.
 
 ### Security
+- Kitchen Display is now locked to Pro in its actions as well as on the page, so a Basic account can't read or move kitchen tickets directly.
 - A free trial can be taken only once per account. An account that has paid before can no longer start a new trial after its plan ends, and two quick clicks cannot both start one.
 - AI chat checks every message: at most 4,000 characters each, only the last 20 messages are sent on, and token use is added in the database so chats sent at the same moment all count toward the daily limit, including ones that fail partway.
 - Suppliers is now locked to Pro on the page and in its actions, like the other Pro sections.
@@ -40,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Payroll runs only accept employees from the same venue, and sales only accept dishes from the same venue.
 
 ### Fixed
+- "Start 14-day free trial" no longer shows on locked Pro pages, Analytics or Settings for an account that has paid before. The server already refused those trials, so the button only led to an error.
+- Opening Checklists for the first time in two tabs at once, or tapping Start twice, no longer fails with a server error.
+- Checklists count "today" in the venue's own time zone instead of always Manila.
 - "Settle all" on Sales now shows the count and amount of every open counter tab it will mark paid. Before, it showed only the tabs in the selected period while settling all of them.
 - Dashboard, the daily summary email and the AI assistant now count a day from midnight at the venue. Before, the server's UTC clock made Manila days start at 8 AM, so sales rung up before 8 counted toward the day before.
 - Deleting an ingredient that a recipe uses now says which dishes use it, instead of failing with a server error.
