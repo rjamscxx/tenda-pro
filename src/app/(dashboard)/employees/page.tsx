@@ -3,6 +3,7 @@ import { employees, shifts } from '@/lib/db/schema'
 import { eq, asc, and, gte, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro } from '@/lib/plan'
+import { canStartTrial } from '@/lib/queries/trial'
 import ProLockPage from '@/components/ui/ProLockPage'
 import EmployeesClient from './EmployeesClient'
 
@@ -13,7 +14,7 @@ export default async function EmployeesPage() {
   const { venue, account } = await requireVenue()
 
   if (!isPro(account)) {
-    return <ProLockPage feature="Employee Management" hasUsedTrial={!!account.trialStartedAt} />
+    return <ProLockPage feature="Employee Management" hasUsedTrial={!(await canStartTrial(account))} />
   }
 
   // ISO Monday of this week, Manila-local — used for the "this week" shift chip.

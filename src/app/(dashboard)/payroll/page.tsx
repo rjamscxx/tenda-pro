@@ -3,6 +3,7 @@ import { payrollRuns, payrollItems, employees } from '@/lib/db/schema'
 import { eq, desc, inArray } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro } from '@/lib/plan'
+import { canStartTrial } from '@/lib/queries/trial'
 import ProLockPage from '@/components/ui/ProLockPage'
 import PayrollClient from './PayrollClient'
 
@@ -13,7 +14,7 @@ export default async function PayrollPage() {
   const { venue, account } = await requireVenue()
 
   if (!isPro(account)) {
-    return <ProLockPage feature="Payroll" hasUsedTrial={!!account.trialStartedAt} />
+    return <ProLockPage feature="Payroll" hasUsedTrial={!(await canStartTrial(account))} />
   }
 
   const [runRows, employeeRows] = await Promise.all([

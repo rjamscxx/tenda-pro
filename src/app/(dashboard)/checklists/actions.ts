@@ -17,8 +17,8 @@ const DEFAULT_OPENING = [
   'Check fridge & freezer temperatures',
   'Count opening cash float',
   'Wipe down counters & menu boards',
-  'Quick stock check (bread, ice, napkins)',
-  'Brew first batch / prep mise-en-place',
+  'Quick stock check (rice, ice, napkins, containers)',
+  'Start first batch of cooking or brewing / prep stations',
 ]
 
 const DEFAULT_CLOSING = [
@@ -27,13 +27,13 @@ const DEFAULT_CLOSING = [
   'Wipe equipment + sanitize surfaces',
   'Empty trash + take out the bin',
   'Check fridge & freezer temps (one last time)',
-  'Restock for tomorrow (cups, lids, etc.)',
+  'Restock for tomorrow (cups, containers, condiments)',
   'Power down equipment + lock store',
 ]
 
-/** Returns Manila-local YYYY-MM-DD without depending on the runtime TZ. */
-function todayManila(): string {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+/** The venue's local YYYY-MM-DD, without depending on the server's time zone. */
+function todayAt(timeZone: string | null | undefined): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: timeZone || 'Asia/Manila' })
 }
 
 /**
@@ -49,14 +49,28 @@ export async function getChecklistsState() {
   }).from(checklistTemplates).where(eq(checklistTemplates.venueId, venue.id))
 
   const seedDefaults = async (kind: Kind) => {
-    const [row] = await db.insert(checklistTemplates).values({
-      venueId: venue.id, kind, name: kind === 'opening' ? 'Opening checklist' : 'Closing checklist',
-    }).returning({ id: checklistTemplates.id, kind: checklistTemplates.kind, name: checklistTemplates.name })
-    const seed = kind === 'opening' ? DEFAULT_OPENING : DEFAULT_CLOSING
-    await db.insert(checklistItems).values(
-      seed.map((label, i) => ({ templateId: row.id, position: i, label })),
-    )
-    return row
+    // Two first visits at once (two tabs, a prefetch) must not both create a
+    // template: the second insert would break the one-per-kind rule and the
+    // page would error. Only the request that creates it adds the steps.
+    return db.transaction(async (tx) => {
+      const [created] = await tx.insert(checklistTemplates).values({
+        venueId: venue.id, kind, name: kind === 'opening' ? 'Opening checklist' : 'Closing checklist',
+      })
+        .onConflictDoNothing()
+        .returning({ id: checklistTemplates.id, kind: checklistTemplates.kind, name: checklistTemplates.name })
+      if (created) {
+        const seed = kind === 'opening' ? DEFAULT_OPENING : DEFAULT_CLOSING
+        await tx.insert(checklistItems).values(
+          seed.map((label, i) => ({ templateId: created.id, position: i, label })),
+        )
+        return created
+      }
+      const [row] = await tx.select({ id: checklistTemplates.id, kind: checklistTemplates.kind, name: checklistTemplates.name })
+        .from(checklistTemplates)
+        .where(and(eq(checklistTemplates.venueId, venue.id), eq(checklistTemplates.kind, kind)))
+        .limit(1)
+      return row
+    })
   }
 
   let opening = existing.find(r => r.kind === 'opening')
@@ -75,7 +89,7 @@ export async function getChecklistsState() {
     .where(inArray(checklistItems.templateId, templateIds))
     .orderBy(asc(checklistItems.position))
 
-  const today = todayManila()
+  const today = todayAt(venue.timezone)
   const runs = await db.select({
     id:          checklistRuns.id,
     templateId:  checklistRuns.templateId,
@@ -131,7 +145,7 @@ export async function getChecklistsState() {
 /** Starts (or returns the existing) run for today + kind. */
 export async function startRun(kind: Kind): Promise<{ runId?: string; error?: string }> {
   const { venue } = await requireVenue()
-  const today = todayManila()
+  const today = todayAt(venue.timezone)
 
   const [existing] = await db.select({ id: checklistRuns.id })
     .from(checklistRuns)
@@ -155,7 +169,15 @@ export async function startRun(kind: Kind): Promise<{ runId?: string; error?: st
 
   const [run] = await db.insert(checklistRuns).values({
     venueId: venue.id, templateId: tpl.id, kind, runDate: today,
-  }).returning({ id: checklistRuns.id })
+  }).onConflictDoNothing().returning({ id: checklistRuns.id })
+  if (!run) {
+    // A second tap started the same run a moment earlier; use that one.
+    const [other] = await db.select({ id: checklistRuns.id })
+      .from(checklistRuns)
+      .where(and(eq(checklistRuns.venueId, venue.id), eq(checklistRuns.kind, kind), eq(checklistRuns.runDate, today)))
+      .limit(1)
+    return other ? { runId: other.id } : { error: 'Could not start the checklist. Refresh and try again.' }
+  }
 
   if (tplItems.length > 0) {
     await db.insert(checklistRunItems).values(
@@ -277,7 +299,7 @@ export async function deleteTemplateItem(itemId: string): Promise<{ error?: stri
 /** Today's checklist status for the dashboard widget. Cheap: 2 indexed reads. */
 export async function getTodayChecklistSummary() {
   const { venue } = await requireVenue()
-  const today = todayManila()
+  const today = todayAt(venue.timezone)
 
   const runs = await db.select({
     kind: checklistRuns.kind,

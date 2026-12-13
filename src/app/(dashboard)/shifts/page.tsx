@@ -3,6 +3,7 @@ import { employees, shifts, payrollRuns } from '@/lib/db/schema'
 import { and, eq, asc, gte, desc } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro } from '@/lib/plan'
+import { canStartTrial } from '@/lib/queries/trial'
 import ProLockPage from '@/components/ui/ProLockPage'
 import ShiftsClient from './ShiftsClient'
 
@@ -13,7 +14,7 @@ export default async function ShiftsPage() {
   const { venue, account, dbUser } = await requireVenue()
 
   if (!isPro(account)) {
-    return <ProLockPage feature="Shifts & Attendance" hasUsedTrial={!!account.trialStartedAt} />
+    return <ProLockPage feature="Shifts & Attendance" hasUsedTrial={!(await canStartTrial(account))} />
   }
 
   // Last 60 days of shifts covers the longest preset filter ("last 30") plus

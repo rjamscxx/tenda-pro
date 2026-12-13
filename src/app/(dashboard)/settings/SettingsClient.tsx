@@ -471,6 +471,7 @@ interface Props {
   plan: 'free' | 'pro' | 'premium'
   planExpiresAt: string | null
   trialStartedAt: string | null
+  canStartTrial: boolean
   venue: { id: string; name: string; timezone: string; monthlyRevenueGoal: number; monthlyExpenseBudget: number; vatRegistered: boolean; dailyRevenueTarget: number; foodCostTarget: number; onlineOrderingEnabled: boolean; gcashNumber: string; gcashName: string }
   profile: { fullName: string; email: string }
   recentActivity: ActivityEntry[]
@@ -479,7 +480,7 @@ interface Props {
   subscribedAccounts?: SubscribedAccount[]
 }
 
-export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts }: Props) {
+export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, canStartTrial, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts }: Props) {
   const router = useRouter()
   const toast = useToast()
   const [active, setActive] = useState(initialTheme)
@@ -1009,7 +1010,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
             </ul>
             {effectivePlan !== 'pro' && (
               <div className="space-y-2">
-                {!trialStartedAt && effectivePlan === 'free' && (
+                {canStartTrial && effectivePlan === 'free' && (
                   <button
                     disabled={!!planLoading}
                     onClick={async () => {
