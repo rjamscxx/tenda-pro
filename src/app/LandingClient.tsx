@@ -158,7 +158,8 @@ const THEMES = [
   { id: 'forest-floor',   label: 'Forest Floor',   canvas: '#0A100B', accent: '#7AA85C' },
   { id: 'velvet-cake',    label: 'Velvet Cake',    canvas: '#110709', accent: '#D34C7B' },
   { id: 'streetlight',    label: 'Streetlight',    canvas: '#0E0D08', accent: '#FFB200' },
-  // Light themes (10) — food industry
+  // Light themes (11) — Tenda Light (the default) + food industry
+  { id: 'tenda-light',    label: 'Tenda Light',    canvas: '#FBFAF8', accent: '#C9490A' },
   { id: 'porcelain',      label: 'Porcelain',      canvas: '#FCFCFD', accent: '#1E3A5F' },
   { id: 'chiffon',        label: 'Chiffon',        canvas: '#FFFBE8', accent: '#C9A100' },
   { id: 'macaron',        label: 'Macaron',        canvas: '#FDF3F5', accent: '#E8568D' },
@@ -202,7 +203,7 @@ export default function LandingClient() {
   const openLightbox = (src: string, url: string) => setLightbox({ src, url })
   const closeLightbox = () => setLightbox(null)
   const previewMeta = THEMES.find(t => t.id === previewTheme) ?? THEMES[0]
-  const { ref: themeCountRef, count: themeCountVal } = useCountUp(20)
+  const { ref: themeCountRef, count: themeCountVal } = useCountUp(21)
   // Landing always renders as logged-out. The rare logged-in visitor who hits
   // "/" sees the marketing CTAs; clicking "Start free" / "Sign in" routes
   // them to /signup or /login, both of which server-check auth and redirect
@@ -573,7 +574,7 @@ export default function LandingClient() {
               'Multi-venue',
               'AI Assistant',
               'POS',
-              '20 themes',
+              '21 themes',
               'QR Menu',
               'Inventory forecasting',
               'Daily digest email',
@@ -920,7 +921,7 @@ export default function LandingClient() {
               <ul className="space-y-3">
                 {[
                   'Auto-generated — no extra setup required',
-                  'Matches your app theme (20 styles available)',
+                  'Matches your app theme (21 styles available)',
                   'Always live — updates when you edit your menu',
                   'Works on any phone, no app download needed',
                 ].map(item => (
@@ -1121,7 +1122,7 @@ export default function LandingClient() {
         <div className="max-w-6xl mx-auto space-y-12">
 
           <div className="lp-fade-up text-center">
-            <p className="text-xs text-accent font-semibold uppercase tracking-widest mb-3">20 themes</p>
+            <p className="text-xs text-accent font-semibold uppercase tracking-widest mb-3">21 themes</p>
             <h2 className="text-[clamp(2rem,4vw,3.2rem)] font-semibold tracking-tighter text-ink leading-tight">
               Your dashboard, your style.
             </h2>
@@ -1284,7 +1285,7 @@ export default function LandingClient() {
                 <p className="text-xs text-ink-4 mt-1">Forever. One business.</p>
               </div>
               <ul className="space-y-3 text-sm text-ink-3">
-                {['Sales & expense tracking', 'Menu with recipe costing', 'Inventory alerts', '6-month reports', 'All 20 themes'].map(f => (
+                {['Sales & expense tracking', 'Menu with recipe costing', 'Inventory alerts', '6-month reports', 'All 21 themes'].map(f => (
                   <li key={f} className="flex items-center gap-2.5">
                     <svg className="w-3.5 h-3.5 text-accent shrink-0" viewBox="0 0 14 14" fill="none">
                       <path d="M2.5 7.5L5.5 10.5 11.5 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>

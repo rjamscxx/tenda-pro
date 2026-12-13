@@ -87,7 +87,7 @@ export default function TermsPage() {
                 <p className="text-sm">
                   The Basic plan is free forever for one business. It includes core features such as sales
                   tracking, expense logging, menu management with recipe costing, inventory alerts, 6-month
-                  reporting, and all 20 themes. No credit card is required to use the Basic plan.
+                  reporting, and all 21 themes. No credit card is required to use the Basic plan.
                 </p>
               </div>
 

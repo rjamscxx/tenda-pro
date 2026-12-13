@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Theme showcase now previews the picked theme inside one dashboard card instead of recolouring the whole page, with real theme names.
 - Screenshot frames and the lightbox show the address that serves the app instead of tenda.ph.
 - Pricing is centred with the Pro plan highlighted; footer links to Terms and Privacy.
+- Tenda Light is now a dashboard theme (21 in all) and the default: new accounts, and any device with no saved theme, open in it. Onboarding no longer switches the theme by business type; Ember stays available in Settings.
+- Cards, shadows and the active menu item get soft warm shadows on Tenda Light instead of the dark-screen ones.
 
 ### Fixed
 - PayMongo checkout now charges the advertised prices: ₱399/month and ₱4,000/year (were ₱10 and ₱300 test amounts). Receipt name reads "Tenda Pro" instead of "Tenda Pro Pro".

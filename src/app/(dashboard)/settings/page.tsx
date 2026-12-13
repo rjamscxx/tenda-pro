@@ -35,7 +35,7 @@ export default async function SettingsPage() {
     requireVenue(),
   ])
 
-  const theme = cookieStore.get('tenda-theme')?.value ?? 'ember'
+  const theme = cookieStore.get('tenda-theme')?.value ?? 'tenda-light'
   const isAdmin = checkIsAdmin(authUser)
 
   const [recentActivity, subRequests, subscribedAccounts] = await Promise.all([

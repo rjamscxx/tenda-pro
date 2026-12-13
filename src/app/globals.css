@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   TENDA PRO THEMES — Food-industry palettes (20 total)
-   10 dark + 10 light, each curated for a different food-business vibe.
+   TENDA PRO THEMES — Food-industry palettes (21 total)
+   10 dark + 11 light. Tenda Light is the brand theme and the default for new
+   accounts; the other 20 are each curated for a different food-business vibe.
    `:root` aliases the default (ember) so any element without [data-theme]
    still renders with brand colors.
    ───────────────────────────────────────────────────────────────────────── */
 
 /* ════════════════════ DARK THEMES (10) ════════════════════ */
 
-/* ── Dark 1: Ember — Grill / BBQ (default) ───────────────────────────────── */
+/* ── Dark 1: Ember — Grill / BBQ ───────────────────────────────── */
 :root,
 [data-theme="ember"] {
   --canvas:      #130A04;
@@ -350,11 +351,10 @@
   --gradient-hero: linear-gradient(135deg, #0E0D08 0%, #16140C 50%, #0E0D08 100%);
 }
 
-/* ════════════════════ BRAND LIGHT (landing) ════════════════════
-   Tenda Light: the marketing site's own look. Warm white, near-black ink and
-   the Tenda orange as a soft gradient. Not one of the 20 dashboard themes in
-   Settings; the landing page sets it on <main> so the public site always reads
-   the same, premium way. Accent and ink shades pass WCAG AA on the canvas. */
+/* ════════════════════ TENDA LIGHT (brand, default) ════════════════════
+   Warm white, near-black ink and the Tenda orange as a soft gradient. The
+   landing page always uses it, and the app opens in it until the owner picks
+   another of the 21 themes in Settings. Accent and ink pass WCAG AA here. */
 [data-theme="tenda-light"] {
   --canvas:      #FBFAF8;
   --canvas-2:    #F5F2EE;
@@ -412,6 +412,34 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
     0 2px 4px rgba(120, 45, 5, 0.20),
     0 10px 28px -8px rgba(234, 88, 12, 0.55);
+}
+
+/* Dashboard pieces on Tenda Light. The base rules below are tuned for dark
+   screens (white top edge, heavy black shadow); on warm white they read muddy,
+   so these swap in the same soft, warm depth the landing cards use. The hover
+   lift needs !important to beat the .glass shadow above on shared elements. */
+[data-theme="tenda-light"] .glow {
+  box-shadow:
+    0 1px 2px rgba(23, 18, 13, 0.05),
+    0 16px 40px -18px rgba(60, 35, 15, 0.18);
+}
+[data-theme="tenda-light"] .glow-sm {
+  box-shadow: 0 1px 2px rgba(23, 18, 13, 0.06);
+}
+[data-theme="tenda-light"] .card-glow {
+  box-shadow:
+    0 1px 2px rgba(23, 18, 13, 0.04),
+    0 12px 32px -16px rgba(60, 35, 15, 0.12);
+}
+[data-theme="tenda-light"] .card-glow:hover {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--hair));
+  box-shadow:
+    0 2px 4px rgba(23, 18, 13, 0.05),
+    0 18px 40px -18px rgba(60, 35, 15, 0.22) !important;
+}
+[data-theme="tenda-light"] .nav-active {
+  background: linear-gradient(105deg, rgba(249, 115, 22, 0.12) 0%, rgba(249, 115, 22, 0.03) 100%);
+  box-shadow: none;
 }
 
 /* Landing helpers — brand gradient text, calm hero backdrop, hover lift. */
