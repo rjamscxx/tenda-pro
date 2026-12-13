@@ -11,6 +11,9 @@ import AiChatWidget from '@/components/layout/AiChatWidget'
 import CommandPalette from '@/components/layout/CommandPalette'
 import { ToastProvider } from '@/components/ui/Toast'
 import { RoleProvider } from '@/components/ui/Role'
+import { db } from '@/lib/db'
+import { ingredients } from '@/lib/db/schema'
+import { and, eq, gt, lte, sql } from 'drizzle-orm'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { venue, venues, dbUser, account, authUser } = await requireVenue()
@@ -32,11 +35,22 @@ export default async function DashboardLayout({ children }: { children: React.Re
     pendingSubRequests = count ?? 0
   }
 
+  // Ingredients at or below their low-stock level, shown as a count on Inventory.
+  const [lowStock] = await db
+    .select({ count: sql<string>`count(*)` })
+    .from(ingredients)
+    .where(and(
+      eq(ingredients.venueId, venue.id),
+      gt(ingredients.lowStockThreshold, '0'),
+      lte(ingredients.stockQty, ingredients.lowStockThreshold),
+    ))
+  const lowStockCount = Number(lowStock?.count ?? 0)
+
   return (
     <RoleProvider role={dbUser.role}>
     <ToastProvider>
       <div className="flex h-full">
-        <MobileNav venueName={venue.name} venues={venueList} activeVenueId={venue.id} fullName={dbUser.fullName ?? ''} role={dbUser.role} isPro={pro} isPremium={premium} isAdmin={isAdmin(authUser)} pendingSubRequests={pendingSubRequests} />
+        <MobileNav venueName={venue.name} venues={venueList} activeVenueId={venue.id} fullName={dbUser.fullName ?? ''} role={dbUser.role} isPro={pro} isPremium={premium} isAdmin={isAdmin(authUser)} pendingSubRequests={pendingSubRequests} lowStockCount={lowStockCount} />
         <main className="flex-1 flex flex-col min-w-0 overflow-y-auto dashboard-bg">
           <div className="lg:hidden h-12 w-full shrink-0" />
           {trialActive && daysLeft !== null && <TrialBanner daysLeft={daysLeft} />}

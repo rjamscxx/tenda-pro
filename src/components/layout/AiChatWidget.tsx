@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
+import { usePathname } from 'next/navigation'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -41,7 +42,12 @@ function clampToViewport(p: Position): Position {
   }
 }
 
+// Screens where the floating button would sit on the cashier's or cook's
+// main buttons (Charge on the POS, the ticket buttons on the kitchen screen).
+const HIDDEN_ON = ['/pos', '/kds']
+
 export default function AiChatWidget() {
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -175,6 +181,8 @@ export default function AiChatWidget() {
       bottom: openBelow ? 'auto' : window.innerHeight - buttonY + 10,
     }
   })()
+
+  if (HIDDEN_ON.some(p => pathname === p || pathname.startsWith(p + '/'))) return null
 
   return (
     <>

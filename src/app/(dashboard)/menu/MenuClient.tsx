@@ -121,6 +121,23 @@ export default function MenuClient({
           </div>
         </div>
 
+        <div className="flex items-center gap-2 shrink-0">
+        {/* Public QR menu: guests scan it to see the dishes that are on the menu. */}
+        <button
+          onClick={() => setQrOpen(true)}
+          className="flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-hair bg-surface text-sm font-medium text-ink-3 hover:border-accent hover:text-accent transition-colors"
+        >
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <rect x="1" y="1" width="4.5" height="4.5" rx="0.8" stroke="currentColor" strokeWidth="1.2"/>
+                <rect x="7.5" y="1" width="4.5" height="4.5" rx="0.8" stroke="currentColor" strokeWidth="1.2"/>
+                <rect x="1" y="7.5" width="4.5" height="4.5" rx="0.8" stroke="currentColor" strokeWidth="1.2"/>
+                <rect x="2.5" y="2.5" width="1.5" height="1.5" fill="currentColor"/>
+                <rect x="9" y="2.5" width="1.5" height="1.5" fill="currentColor"/>
+                <rect x="2.5" y="9" width="1.5" height="1.5" fill="currentColor"/>
+                <path d="M7.5 7.5h1.5v1.5H7.5zM10.5 7.5H12v1.5h-1.5zM7.5 10.5H9V12H7.5zM10.5 10.5H12V12h-1.5z" fill="currentColor"/>
+              </svg>
+          QR menu
+        </button>
         {/* Segmented control */}
         <div className="flex items-center gap-0.5 p-1 bg-surface-2/60 rounded-xl border border-hair/60 shrink-0">
           <button
@@ -159,31 +176,13 @@ export default function MenuClient({
             }`}>{ingredients.length}</span>
           </button>
         </div>
+        </div>
       </div>
 
       {/* Tab content */}
       {tab === 'dishes' ? (
         <>
           <DishesClient dishes={dishes} ingredients={ingredients} isBasic={isBasic} showFinancials={showFinancials} dishLimit={dishLimit} />
-          {/* QR Code button — fixed bottom-left of dishes tab */}
-          <div className="px-6 py-3 border-t border-hair flex justify-end">
-            <button
-              onClick={() => setQrOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-hair text-xs font-medium text-ink-3 hover:border-accent hover:text-accent transition-colors"
-            >
-              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-                <rect x="1" y="1" width="4.5" height="4.5" rx="0.8" stroke="currentColor" strokeWidth="1.2"/>
-                <rect x="7.5" y="1" width="4.5" height="4.5" rx="0.8" stroke="currentColor" strokeWidth="1.2"/>
-                <rect x="1" y="7.5" width="4.5" height="4.5" rx="0.8" stroke="currentColor" strokeWidth="1.2"/>
-                <rect x="2.5" y="2.5" width="1.5" height="1.5" fill="currentColor"/>
-                <rect x="9" y="2.5" width="1.5" height="1.5" fill="currentColor"/>
-                <rect x="2.5" y="9" width="1.5" height="1.5" fill="currentColor"/>
-                <path d="M7.5 7.5h1.5v1.5H7.5zM10.5 7.5H12v1.5h-1.5zM7.5 10.5H9V12H7.5zM10.5 10.5H12V12h-1.5z" fill="currentColor"/>
-              </svg>
-              Menu QR Code
-            </button>
-          </div>
-          <QRModal open={qrOpen} onClose={() => setQrOpen(false)} venueId={venueId} venueName={venueName} />
         </>
       ) : (
         <>
@@ -401,6 +400,7 @@ export default function MenuClient({
           </Modal>
         </>
       )}
+      <QRModal open={qrOpen} onClose={() => setQrOpen(false)} venueId={venueId} venueName={venueName} />
     </>
   )
 }

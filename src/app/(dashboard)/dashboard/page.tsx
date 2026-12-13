@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { sales, expenses, ingredients, saleItems, dishes, wasteLogs } from '@/lib/db/schema'
+import { sales, expenses, ingredients, saleItems, dishes, wasteLogs, shifts, payrollRuns } from '@/lib/db/schema'
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPremium } from '@/lib/plan'
@@ -402,7 +402,25 @@ export default async function DashboardPage() {
   const foodCostThreshold = venue.foodCostTarget ?? 35
 
   const laborCost = Number(expensesAgg[0].catLabor)
-  const laborPct  = revenueMonth > 0 ? (laborCost / revenueMonth) * 100 : null
+
+  // Wages from this month's shifts that no payroll run covers yet. A payroll
+  // run books its wages as a Labor expense, so these are not counted twice.
+  const unpaidWages = showFin
+    ? Number((await db
+        .select({ total: sql<string>`coalesce(sum(${shifts.grossPay}::bigint), 0)` })
+        .from(shifts)
+        .where(and(
+          eq(shifts.venueId, venue.id),
+          gte(shifts.shiftDate, monthStartStr),
+          sql`not exists (
+            select 1 from ${payrollRuns}
+            where ${payrollRuns.venueId} = ${venue.id}
+              and ${shifts.shiftDate} between ${payrollRuns.periodStart} and ${payrollRuns.periodEnd}
+          )`,
+        )))[0]?.total ?? 0)
+    : 0
+  const laborTotal = laborCost + unpaidWages
+  const laborPct   = revenueMonth > 0 ? (laborTotal / revenueMonth) * 100 : null
 
   // Today's opening/closing checklist progress — single indexed read pair.
   const checklistSummary = await getTodayChecklistSummary()
@@ -747,9 +765,14 @@ export default async function DashboardPage() {
               <p className={`text-xl font-bold tabular ${laborPct !== null && laborPct > 35 ? 'text-warn' : 'text-ink'}`}>
                 {laborPct !== null ? <Figure value={laborPct} format="percent" /> : '—'}
               </p>
-              <span className="text-[10px] text-ink-4">
-                {laborCost > 0 ? `${formatCurrency(laborCost)} MTD` : 'no labor logged'}
+              <span className="block text-[10px] text-ink-4">
+                {laborTotal > 0 ? `${formatCurrency(laborTotal)} this month` : 'no labor logged'}
               </span>
+              {unpaidWages > 0 && (
+                <Link href="/payroll" className="block text-[10px] text-warn hover:underline">
+                  {formatCurrency(unpaidWages)} not yet on payroll
+                </Link>
+              )}
             </div>
           )}
         </div>

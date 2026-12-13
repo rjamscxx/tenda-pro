@@ -244,7 +244,7 @@ export default function DishesClient({
                 const hasRecipe = dish.recipeItems.length > 0
                 const isSoldOutToday = dish.soldOutDate === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
                 return (
-                  <tr key={dish.id} className="group hover:bg-surface-2 transition-colors border-l-2 border-l-transparent hover:border-l-accent">
+                  <tr key={dish.id} className={`group hover:bg-surface-2 transition-colors border-l-2 border-l-transparent hover:border-l-accent ${dish.isActive ? '' : 'opacity-60'}`}>
                     <td className="px-6 py-3.5 font-medium text-ink">{dish.name}</td>
                     <td className="px-6 py-3.5 text-ink-3">{dish.category}</td>
                     <td className="px-6 py-3.5 text-right tabular text-ink">{formatCurrency(dish.price)}</td>
@@ -277,17 +277,26 @@ export default function DishesClient({
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-center">
+                      {/* A dish switched off isn't on the menu at all, so "Available"
+                          would mislead. Sold out only applies to dishes on the menu. */}
+                      {!dish.isActive ? (
+                        <span className="inline-flex items-center h-6 px-2.5 rounded-full text-[11px] font-medium text-ink-4 bg-surface-2 border border-hair">
+                          Off menu
+                        </span>
+                      ) : (
                       <button
                         onClick={() => toggleSoldOut(dish.id)}
-                        title={isSoldOutToday ? 'Mark as available again' : 'Mark out of stock for today (auto-resets tomorrow)'}
-                        className={`inline-flex items-center justify-center h-6 px-2.5 rounded text-[11px] font-bold uppercase tracking-wider transition-colors duration-200 focus:outline-none ${
+                        title={isSoldOutToday ? 'Mark as available again' : 'Mark sold out for today (resets tomorrow)'}
+                        className={`inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-[11px] font-medium transition-colors duration-200 focus:outline-none ${
                           isSoldOutToday
-                            ? 'bg-warn/15 text-warn border border-warn/40 hover:bg-warn/25'
-                            : 'bg-accent/10 text-accent border border-accent/30 hover:bg-accent/20'
+                            ? 'bg-warn/10 text-warn border border-warn/30 hover:bg-warn/20'
+                            : 'bg-success/10 text-success border border-success/25 hover:bg-success/15'
                         }`}
                       >
-                        {isSoldOutToday ? 'Out of Stock' : 'Available'}
+                        <span className={`h-1.5 w-1.5 rounded-full ${isSoldOutToday ? 'bg-warn' : 'bg-success'}`} aria-hidden="true" />
+                        {isSoldOutToday ? 'Sold out today' : 'Available'}
                       </button>
+                      )}
                     </td>
                     <td className="px-2 py-3.5">
                       <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-all">

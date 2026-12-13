@@ -1,6 +1,6 @@
 export default function Loading() {
   return (
-    <div className="p-6 max-w-2xl w-full space-y-6">
+    <div className="p-6 max-w-2xl w-full mx-auto space-y-6">
       <div className="space-y-1.5">
         <div className="h-6 w-20 rounded shimmer" />
         <div className="h-4 w-56 rounded shimmer" />

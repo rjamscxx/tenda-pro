@@ -43,6 +43,13 @@
       "when": 1781920455241,
       "tag": "0005_certain_shadowcat",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797169949405,
+      "tag": "0006_staff_invites",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { quickCashAmounts, changeDue, pesosToCents } from '@/lib/cash'
 import { useRouter } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
 import { logSale } from '../sales/actions'
@@ -45,6 +46,8 @@ interface ReceiptData {
   tableNum: string
   customerName: string
   vatRegistered: boolean
+  cashReceived: number | null
+  change: number | null
 }
 
 function generateReceiptNum(): string {
@@ -80,6 +83,7 @@ export default function POSClient({
   const [serviceChargeVal, setServiceChargeVal] = useState('')
   const [tableNum, setTableNum] = useState('')
   const [customerName, setCustomerName] = useState('')
+  const [cashVal, setCashVal] = useState('')
 
   const ALL_CATEGORIES = '__all__'
   const categories  = [...new Set(dishes.map(d => d.category))].sort()
@@ -100,6 +104,9 @@ export default function POSClient({
     : Math.round((parseFloat(discountVal) || 0) * 100)
   const serviceCharge = Math.round(subtotal * (parseFloat(serviceChargeVal) || 0) / 100)
   const total         = Math.max(0, subtotal - discount + serviceCharge)
+  const cashReceived  = pesosToCents(cashVal)
+  const change        = Number.isNaN(cashReceived) ? null : changeDue(total, cashReceived)
+  const cashShort     = !Number.isNaN(cashReceived) && change === null
 
   function addItem(dish: DishOption) {
     setOrder(prev => {
@@ -119,7 +126,7 @@ export default function POSClient({
     setOrder([]); setChannel('dine_in'); setNote('')
     setError(''); setCategory(categories[0] ?? '')
     setDiscountType('%'); setDiscountVal('')
-    setServiceChargeVal(''); setTableNum(''); setCustomerName('')
+    setServiceChargeVal(''); setTableNum(''); setCustomerName(''); setCashVal('')
   }
 
   async function handleToggleSoldOut(dishId: string) {
@@ -162,6 +169,8 @@ export default function POSClient({
       tableNum:      tableNum.trim(),
       customerName:  customerName.trim(),
       vatRegistered,
+      cashReceived:  change !== null ? cashReceived : null,
+      change,
     }
     toast('Sale logged')
     setLoading(false)
@@ -231,10 +240,10 @@ export default function POSClient({
               </svg>
             </div>
             <span className="text-sm font-semibold text-ink">POS</span>
-            <span className="text-xs text-ink-4">·</span>
-            <span className="text-sm text-ink-4 truncate">{venueName}</span>
+            <span className="hidden sm:inline text-xs text-ink-4">·</span>
+            <span className="hidden sm:inline text-sm text-ink-4 truncate">{venueName}</span>
             <div className="flex-1" />
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-4 pointer-events-none" width="12" height="12" viewBox="0 0 12 12" fill="none">
                 <circle cx="5" cy="5" r="3.5" stroke="currentColor" strokeWidth="1.3"/>
                 <path d="M8 8l2.5 2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/>
@@ -244,10 +253,10 @@ export default function POSClient({
                 value={dishSearch}
                 onChange={e => setDishSearch(e.target.value)}
                 placeholder="Search dishes…"
-                className="pl-7 pr-3 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink placeholder:text-ink-4 w-36 focus:outline-none focus:border-accent transition-colors"
+                className="pl-7 pr-3 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink placeholder:text-ink-4 w-full sm:w-36 focus:outline-none focus:border-accent transition-colors"
               />
             </div>
-            <span className="text-xs text-ink-4 tabular">
+            <span className="hidden md:inline text-xs text-ink-4 tabular whitespace-nowrap">
               {new Date().toLocaleString('en-PH', {
                 timeZone: 'Asia/Manila', month: 'short', day: 'numeric',
                 hour: '2-digit', minute: '2-digit',
@@ -586,6 +595,47 @@ export default function POSClient({
               <span className="text-2xl font-bold tabular text-accent">{formatCurrency(total)}</span>
             </div>
 
+            {/* Cash received: optional. Tap a likely amount or type it to see the change. */}
+            {total > 0 && (
+              <div>
+                <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Cash received</p>
+                <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                  {quickCashAmounts(total).map(a => {
+                    const on = cashReceived === a
+                    return (
+                      <button
+                        key={a}
+                        type="button"
+                        onClick={() => setCashVal(on ? '' : String(a / 100))}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border tabular whitespace-nowrap transition-colors active:scale-[0.95] shrink-0 ${on ? 'border-accent bg-accent/10 text-accent' : 'border-hair bg-surface-2 text-ink-3 hover:text-ink'}`}
+                      >
+                        {a === total ? 'Exact' : formatCurrency(a)}
+                      </button>
+                    )
+                  })}
+                </div>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-4">₱</span>
+                    <input
+                      inputMode="decimal"
+                      value={cashVal}
+                      onChange={e => setCashVal(e.target.value)}
+                      placeholder="Other amount"
+                      aria-label="Cash received in pesos"
+                      className="w-full pl-6 pr-2 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink tabular placeholder:text-ink-4 focus:outline-none focus:border-accent transition-colors"
+                    />
+                  </div>
+                  {change !== null && (
+                    <span className="text-sm font-semibold tabular text-success whitespace-nowrap">Change {formatCurrency(change)}</span>
+                  )}
+                  {cashShort && (
+                    <span className="text-xs font-medium tabular text-danger whitespace-nowrap">{formatCurrency(total - cashReceived)} short</span>
+                  )}
+                </div>
+              </div>
+            )}
+
             {error && <p className="text-xs text-danger">{error}</p>}
 
             <button
@@ -759,6 +809,19 @@ export default function POSClient({
                   <div className="flex items-baseline justify-between pt-2 mt-1" style={{ borderTop: '2px solid #111' }}>
                     <span className="text-xs font-bold uppercase tracking-wider" style={{ color: '#111' }}>Total</span>
                     <span className="text-2xl font-black tabular" style={{ color: '#111' }}>{formatCurrency(receipt.total)}</span>
+                  </div>
+                </div>
+              )}
+
+              {receipt.cashReceived !== null && receipt.change !== null && (
+                <div className="px-5 pb-3 space-y-1">
+                  <div className="flex items-baseline justify-between text-sm">
+                    <span style={{ color: '#6b7280' }}>Cash</span>
+                    <span className="tabular" style={{ color: '#374151' }}>{formatCurrency(receipt.cashReceived)}</span>
+                  </div>
+                  <div className="flex items-baseline justify-between text-sm font-semibold">
+                    <span style={{ color: '#111' }}>Change</span>
+                    <span className="tabular" style={{ color: '#111' }}>{formatCurrency(receipt.change)}</span>
                   </div>
                 </div>
               )}
