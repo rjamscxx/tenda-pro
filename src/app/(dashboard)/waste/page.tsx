@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { wasteLogs, ingredients } from '@/lib/db/schema'
 import { eq, desc } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { canSeeFinancials } from '@/lib/permissions'
 import { isPro } from '@/lib/plan'
 import { canStartTrial } from '@/lib/queries/trial'
 import ProLockPage from '@/components/ui/ProLockPage'
@@ -11,7 +12,9 @@ export const revalidate = 30
 export const metadata = { title: 'Waste Log — Tenda Pro' }
 
 export default async function WastePage() {
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  // Peso losses and ingredient prices only reach the owner's browser.
+  const showFin = canSeeFinancials(dbUser)
 
   if (!isPro(account)) {
     return <ProLockPage feature="Waste Log" hasUsedTrial={!(await canStartTrial(account))} />
@@ -41,7 +44,7 @@ export default async function WastePage() {
     qty:            w.qty,
     unit:           w.unit,
     reason:         w.reason,
-    estimatedCost:  w.estimatedCost,
+    estimatedCost:  showFin ? w.estimatedCost : 0,
     note:           w.note,
     wastedAt:       w.wastedAt,
   }))
@@ -50,7 +53,7 @@ export default async function WastePage() {
     id:          i.id,
     name:        i.name,
     unit:        i.unit,
-    costPerUnit: i.costPerUnit,
+    costPerUnit: showFin ? i.costPerUnit : 0,
   }))
 
   return (

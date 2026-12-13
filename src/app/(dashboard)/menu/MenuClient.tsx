@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/Toast'
 import DishesClient, { type DishData, type IngredientOption } from './DishesClient'
 import EmptyState from '@/components/ui/EmptyState'
 import QRModal from './QRModal'
+import { useIsOwner } from '@/components/ui/Role'
 
 const UNITS = ['pcs', 'kg', 'g', 'L', 'mL', 'cup', 'tbsp', 'tsp', 'pack', 'bottle', 'box', 'can', 'sachet']
 
@@ -37,6 +38,7 @@ export default function MenuClient({
   dishLimit?: number
   ingredientLimit?: number
 }) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const [tab, setTab] = useState<'dishes' | 'ingredients'>('dishes')
   const [qrOpen, setQrOpen] = useState(false)
@@ -202,7 +204,7 @@ export default function MenuClient({
                 🔒 Upgrade for more
               </a>
             ) : (
-              <button onClick={openAdd} className="px-4 py-2 btn-primary rounded-lg">
+              isOwner && <button onClick={openAdd} className="px-4 py-2 btn-primary rounded-lg">
                 + Add ingredient
               </button>
             )}
@@ -239,7 +241,7 @@ export default function MenuClient({
                 }
                 title="No ingredients yet"
                 body="Add your ingredients with unit costs. Tenda Pro uses them to calculate the real food cost of every dish."
-                action={{ label: '+ Add ingredient', onClick: openAdd }}
+                action={isOwner ? { label: '+ Add ingredient', onClick: openAdd } : undefined}
               />
             ) : (
               <table className="w-full text-sm">
@@ -285,6 +287,7 @@ export default function MenuClient({
                         </td>
                         <td className="px-2 py-3.5">
                           <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-all">
+                            {isOwner && (
                             <button
                               onClick={() => openEdit(ing)}
                               className="text-ink-4 hover:text-accent transition-colors active:scale-[0.9] p-1 rounded"
@@ -294,6 +297,8 @@ export default function MenuClient({
                                 <path d="M9.5 2.5l2 2-7 7H2.5v-2l7-7z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                               </svg>
                             </button>
+                            )}
+                            {isOwner && (
                             <button
                               onClick={() => handleDelete(ing.id, ing.name)}
                               className="text-ink-4 hover:text-danger transition-colors active:scale-[0.9] p-1 rounded"
@@ -303,6 +308,7 @@ export default function MenuClient({
                                 <path d="M2 3.5h10M5.5 3.5V2.5a.5.5 0 01.5-.5h2a.5.5 0 01.5.5v1M5.5 6v4M8.5 6v4M3 3.5l.7 7.2A1 1 0 004.7 12h4.6a1 1 0 001-.9L11 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                               </svg>
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>

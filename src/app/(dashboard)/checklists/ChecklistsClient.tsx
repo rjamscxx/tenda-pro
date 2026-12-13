@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/ui/Toast'
+import { useIsOwner } from '@/components/ui/Role'
 import {
   startRun, toggleRunItem,
   addTemplateItem, updateTemplateItem, deleteTemplateItem,
@@ -32,6 +33,7 @@ function formatTime(iso: string) {
 }
 
 export default function ChecklistsClient({ initial }: { initial: InitialState }) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const router = useRouter()
   const [tab, setTab] = useState<'today' | 'edit'>('today')
@@ -43,7 +45,7 @@ export default function ChecklistsClient({ initial }: { initial: InitialState })
         <div className="flex-1 min-w-[200px]">
           <h1 className="text-xl font-semibold text-ink tracking-tight">Checklists</h1>
           <p className="text-sm text-ink-4 mt-0.5">
-            {new Date(`${initial.today}T00:00:00+08:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+            {new Date(`${initial.today}T00:00:00+08:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' })}
           </p>
         </div>
         <nav className="inline-flex rounded-lg border border-hair p-0.5 text-[12px] font-medium">
@@ -51,10 +53,12 @@ export default function ChecklistsClient({ initial }: { initial: InitialState })
             onClick={() => setTab('today')}
             className={`px-3 py-1 rounded-md transition-colors active:scale-[0.97] ${tab === 'today' ? 'bg-surface-2 text-ink' : 'text-ink-3 hover:text-ink'}`}
           >Today</button>
+          {isOwner && (
           <button
             onClick={() => setTab('edit')}
             className={`px-3 py-1 rounded-md transition-colors active:scale-[0.97] ${tab === 'edit' ? 'bg-surface-2 text-ink' : 'text-ink-3 hover:text-ink'}`}
           >Edit lists</button>
+          )}
         </nav>
       </header>
 

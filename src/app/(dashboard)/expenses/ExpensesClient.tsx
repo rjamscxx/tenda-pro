@@ -7,6 +7,7 @@ import { createExpense, updateExpense, deleteExpense } from './actions'
 import { formatCurrency, formatDate, parseCents, todayISO } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import { useIsOwner } from '@/components/ui/Role'
 
 const CATEGORIES = [
   { value: 'ingredients', label: 'Ingredients' },
@@ -74,6 +75,7 @@ function downloadCSV(filename: string, content: string) {
 }
 
 export default function ExpensesClient({ expenses, vendors }: { expenses: Expense[]; vendors: string[] }) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const searchParams = useSearchParams()
   const [open, setOpen]           = useState(() => searchParams.get('add') === '1')
@@ -357,6 +359,7 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
                   <td className="px-6 py-3.5 text-ink-3 max-w-xs truncate text-sm">{exp.note ?? <span className="text-ink-4">—</span>}</td>
                   <td className="px-3 py-3.5">
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+                      {isOwner && (
                       <button
                         onClick={() => openEdit(exp)}
                         className="text-ink-4 hover:text-accent transition-colors active:scale-[0.9] p-1 rounded"
@@ -366,6 +369,8 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
                           <path d="M9.5 2.5l2 2L4.5 11.5H2.5v-2L9.5 2.5z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </button>
+                      )}
+                      {isOwner && (
                       <button
                         onClick={() => handleDelete(exp.id)}
                         className="text-ink-4 hover:text-danger transition-colors active:scale-[0.9] p-1 rounded"
@@ -375,6 +380,7 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
                           <path d="M2 3.5h10M5.5 3.5V2.5a.5.5 0 01.5-.5h2a.5.5 0 01.5.5v1M5.5 6v4M8.5 6v4M3 3.5l.7 7.2A1 1 0 004.7 12h4.6a1 1 0 001-.9L11 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>

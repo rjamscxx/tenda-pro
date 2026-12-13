@@ -8,6 +8,7 @@ import { confirmOnlineOrder, rejectOnlineOrder } from '@/app/m/[venueId]/actions
 import { formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import { useIsOwner } from '@/components/ui/Role'
 
 const CHANNELS = [
   { value: 'dine_in',  label: 'Dine-in' },
@@ -241,6 +242,7 @@ export default function SalesClient({
   openTabs: { count: number; total: number }
   hasAnySales: boolean
 }) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -689,6 +691,7 @@ export default function SalesClient({
                         </svg>
                       </button>
                     )}
+                    {isOwner && (
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDelete(sale.id) }}
                       className={`transition-colors p-1 rounded text-xs font-semibold ${
@@ -704,6 +707,7 @@ export default function SalesClient({
                         </svg>
                       )}
                     </button>
+                    )}
                   </header>
 
                   {/* Items breakdown — inline, no click required */}

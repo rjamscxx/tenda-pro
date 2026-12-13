@@ -35,7 +35,7 @@ export default async function MenuPage() {
     id: i.id,
     name: i.name,
     unit: i.unit,
-    costPerUnit: i.costPerUnit,
+    costPerUnit: showFin ? i.costPerUnit : 0,
     stockQty: i.stockQty,
     lowStockThreshold: i.lowStockThreshold,
   }))
@@ -57,7 +57,7 @@ export default async function MenuPage() {
           id: ri.ingredient!.id,
           name: ri.ingredient!.name,
           unit: ri.ingredient!.unit,
-          costPerUnit: ri.ingredient!.costPerUnit,
+          costPerUnit: showFin ? ri.ingredient!.costPerUnit : 0,
         },
       })),
   }))

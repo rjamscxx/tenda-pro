@@ -6,6 +6,7 @@ import Modal from '@/components/ui/Modal'
 import { formatCurrency, formatDate, todayISO } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import { useIsOwner } from '@/components/ui/Role'
 
 type Period = 'today' | 'week' | 'month' | 'all'
 type WasteReason = 'spoilage' | 'overcooked' | 'dropped' | 'expired' | 'other'
@@ -50,6 +51,7 @@ const REASON_BADGE: Record<WasteReason, string> = {
 }
 
 export default function WasteClient({ wasteLogs, ingredients }: Props) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const [period, setPeriod]       = useState<Period>('month')
   const [modalOpen, setModalOpen] = useState(false)
@@ -139,10 +141,10 @@ export default function WasteClient({ wasteLogs, ingredients }: Props) {
             <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold">Entries</p>
             <p className="text-[20px] font-semibold tabular text-ink leading-tight">{filtered.length}</p>
           </div>
-          <div>
+          {isOwner && <div>
             <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold">Estimated Loss</p>
             <p className="text-[20px] font-semibold tabular text-danger leading-tight">{formatCurrency(totalCost)}</p>
-          </div>
+          </div>}
         </div>
         <div className="flex items-center gap-1 bg-surface rounded-lg p-1">
           {(['today', 'week', 'month', 'all'] as Period[]).map(p => (
@@ -182,7 +184,7 @@ export default function WasteClient({ wasteLogs, ingredients }: Props) {
                 <th className="px-4 py-3 text-left text-[11px] font-semibold text-ink-4 uppercase tracking-wider">Ingredient</th>
                 <th className="px-4 py-3 text-right text-[11px] font-semibold text-ink-4 uppercase tracking-wider">Qty</th>
                 <th className="px-4 py-3 text-left text-[11px] font-semibold text-ink-4 uppercase tracking-wider">Reason</th>
-                <th className="px-4 py-3 text-right text-[11px] font-semibold text-ink-4 uppercase tracking-wider">Est. Loss</th>
+                {isOwner && <th className="px-4 py-3 text-right text-[11px] font-semibold text-ink-4 uppercase tracking-wider">Est. Loss</th>}
                 <th className="px-4 py-3 text-left text-[11px] font-semibold text-ink-4 uppercase tracking-wider hidden md:table-cell">Note</th>
                 <th className="px-4 py-3 w-8" />
               </tr>
@@ -198,13 +200,14 @@ export default function WasteClient({ wasteLogs, ingredients }: Props) {
                   <td className="px-4 py-3">
                     <span className={REASON_BADGE[w.reason]}>{REASON_LABELS[w.reason]}</span>
                   </td>
-                  <td className="px-4 py-3 text-right tabular font-medium text-danger whitespace-nowrap">
+                  {isOwner && <td className="px-4 py-3 text-right tabular font-medium text-danger whitespace-nowrap">
                     {formatCurrency(w.estimatedCost)}
-                  </td>
+                  </td>}
                   <td className="px-4 py-3 text-ink-4 max-w-[160px] truncate hidden md:table-cell">
                     {w.note ?? '—'}
                   </td>
                   <td className="px-4 py-3 text-right">
+                    {isOwner && (
                     <button
                       onClick={() => handleDelete(w.id)}
                       disabled={deleting === w.id}
@@ -215,6 +218,7 @@ export default function WasteClient({ wasteLogs, ingredients }: Props) {
                         <path d="M2 3.5h10M5.5 3.5V2.5h3v1M6 6v4M8 6v4M3 3.5l.5 7.5h7l.5-7.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
                     </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -276,7 +280,7 @@ export default function WasteClient({ wasteLogs, ingredients }: Props) {
           </div>
 
           {/* Estimated cost preview */}
-          {estimatedCost > 0 && (
+          {isOwner && estimatedCost > 0 && (
             <div className="glass rounded-lg px-4 py-2.5 flex justify-between items-center">
               <span className="text-[12px] text-ink-3">Estimated loss</span>
               <span className="text-[15px] font-semibold tabular text-danger">{formatCurrency(estimatedCost)}</span>
