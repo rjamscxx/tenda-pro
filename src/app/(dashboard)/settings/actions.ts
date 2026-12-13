@@ -2,7 +2,7 @@
 
 import { db } from '@/lib/db'
 import { accounts, venues, users, auditLogs } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireVenue } from '@/lib/queries/auth'
@@ -91,20 +91,58 @@ export async function updateProfile(input: { fullName: string }) {
   revalidatePath('/settings')
 }
 
-export async function startTrial() {
-  const { account } = await requireVenue()
-  if (account.trialStartedAt) return { error: 'Trial already used.' }
-  const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
-  await db.update(accounts).set({
-    plan: 'pro',
-    planExpiresAt: expiresAt,
-    trialStartedAt: new Date(),
-  }).where(eq(accounts.id, account.id))
+const TRIAL_USED = 'Your free trial has already been used. Subscribe to keep Pro.'
+
+export async function startTrial(): Promise<{ error?: string }> {
+  const { account, dbUser } = await requireVenue()
+  if (account.trialStartedAt) return { error: TRIAL_USED }
+
+  // A paid activation clears trialStartedAt (that is how the app tells a paid
+  // plan from a trial), so an account that has ever paid must be checked
+  // separately, or it could take a second free trial after its plan ends.
+  const email = dbUser.email?.trim().toLowerCase()
+  if (email) {
+    const { data: activated, error: reqError } = await createAdminClient()
+      .from('subscription_requests')
+      .select('id')
+      .eq('email', email)
+      .eq('status', 'activated')
+      .limit(1)
+    if (reqError) {
+      console.error('[startTrial] subscription lookup failed', reqError.message)
+      return { error: 'Could not start the trial right now. Try again in a moment.' }
+    }
+    if (activated && activated.length > 0) return { error: TRIAL_USED }
+  }
+
+  const result = await db.transaction(async (tx) => {
+    // Lock the row so two quick clicks cannot both start a trial.
+    const [row] = await tx.select().from(accounts).where(eq(accounts.id, account.id)).for('update')
+    if (!row || row.trialStartedAt) return 'used' as const
+    const [paid] = await tx.select({ id: auditLogs.id }).from(auditLogs)
+      .where(and(
+        eq(auditLogs.recordId, account.id),
+        inArray(auditLogs.action, ['payment.paid', 'plan.activated']),
+      ))
+      .limit(1)
+    if (paid) return 'used' as const
+
+    const now = new Date()
+    await tx.update(accounts).set({
+      plan: 'pro',
+      planExpiresAt: new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000),
+      trialStartedAt: now,
+    }).where(eq(accounts.id, account.id))
+    return 'started' as const
+  })
+  if (result === 'used') return { error: TRIAL_USED }
+
   revalidatePath('/settings')
   revalidatePath('/(dashboard)', 'layout')
   revalidatePath('/employees')
   revalidatePath('/waste')
   revalidatePath('/payroll')
+  return {}
 }
 
 export async function activateSubscriptionRequest(requestId: string, userEmail: string) {
@@ -127,7 +165,16 @@ export async function activateSubscriptionRequest(requestId: string, userEmail: 
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
   const supabase = createAdminClient()
 
-  await db.update(accounts).set({ plan: 'pro', planExpiresAt: expiresAt, trialStartedAt: null }).where(eq(accounts.id, accountId))
+  await db.transaction(async (tx) => {
+    await tx.update(accounts).set({ plan: 'pro', planExpiresAt: expiresAt, trialStartedAt: null }).where(eq(accounts.id, accountId))
+    // Keeps a record that this account has paid, which startTrial checks.
+    await tx.insert(auditLogs).values({
+      action:    'plan.activated',
+      tableName: 'accounts',
+      recordId:  accountId,
+      newData:   { plan: 'pro', planExpiresAt: expiresAt, requestId },
+    })
+  })
 
   // Mark the request activated; surface mismatch so re-activation can't silently no-op.
   const { error: reqError, count } = await supabase

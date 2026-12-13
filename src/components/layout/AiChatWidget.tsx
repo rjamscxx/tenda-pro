@@ -276,6 +276,7 @@ export default function AiChatWidget() {
           <div className="border-t border-hair p-2.5 shrink-0">
             <div className="flex items-end gap-2 bg-surface-2 rounded-xl border border-hair focus-within:border-accent transition-colors px-2.5 py-1.5">
               <textarea
+                maxLength={4000}
                 ref={inputRef}
                 value={input}
                 onChange={e => setInput(e.target.value)}

@@ -20,8 +20,10 @@ export default function ProLockPage({ feature, hasUsedTrial }: { feature: string
 
   async function handleTrial() {
     setLoading('trial')
-    await startTrial()
-    router.refresh()
+    setError(null)
+    const res = await startTrial()
+    if (res?.error) setError(res.error)
+    else router.refresh()
     setLoading(null)
   }
 

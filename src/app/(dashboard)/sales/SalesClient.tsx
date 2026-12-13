@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
-import { logSale, deleteSale, toggleSalePaid, settleAllUnpaid } from './actions'
+import { logSale, updateSale, deleteSale, toggleSalePaid, settleAllUnpaid } from './actions'
 import { confirmOnlineOrder, rejectOnlineOrder } from '@/app/m/[venueId]/actions'
 import { formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
@@ -35,6 +35,7 @@ type PaidFilter = 'all' | 'paid' | 'unpaid'
 
 interface SaleItem {
   id:        string
+  dishId:    string | null
   dishName:  string | null
   qty:       number
   unitPrice: number
@@ -49,6 +50,7 @@ interface Sale {
   customerName: string | null
   soldAt:       Date | string
   isPaid:       boolean
+  isOnline:     boolean
   items:        SaleItem[]
 }
 
@@ -240,6 +242,9 @@ export default function SalesClient({
   const [manualTotal, setManualTotal] = useState('')
   const [order, setOrder]             = useState<OrderItem[]>([])
   const [newSaleUnpaid, setNewSaleUnpaid] = useState(false)
+  // The sale being corrected, or null when the modal logs a new one.
+  const [editing, setEditing]         = useState<Sale | null>(null)
+  const editHasDeletedDish = !!editing && editing.items.some(i => !i.dishId)
   const [period, setPeriod]           = useState<Period>(() => {
     if (typeof window === 'undefined') return 'all'
     try {
@@ -278,6 +283,32 @@ export default function SalesClient({
   function resetModal() {
     setMode('items'); setChannel('dine_in'); setNote('')
     setManualTotal(''); setOrder([]); setError(''); setNewSaleUnpaid(false)
+    setEditing(null)
+  }
+
+  function openEdit(sale: Sale) {
+    const deletedDish = sale.items.some(i => !i.dishId)
+    setEditing(sale)
+    setChannel(sale.channel)
+    setNote(sale.note ?? '')
+    setNewSaleUnpaid(!sale.isPaid)
+    setError('')
+    if (sale.items.length > 0 && !deletedDish) {
+      setMode('items')
+      setOrder(sale.items.map(i => ({
+        dishId:    i.dishId as string,
+        dishName:  i.dishName ?? 'Item',
+        qty:       i.qty,
+        unitPrice: i.unitPrice,
+        unitCost:  i.unitCost,
+      })))
+      setManualTotal('')
+    } else {
+      setMode('manual')
+      setOrder([])
+      setManualTotal((sale.total / 100).toFixed(2))
+    }
+    setOpen(true)
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -285,15 +316,20 @@ export default function SalesClient({
     const total = mode === 'items' ? orderTotal : parseCents(manualTotal)
     if (!total || total <= 0) { setError('Add items or enter a valid total.'); return }
     setLoading(true); setError('')
-    const result = await logSale({
+    const payload = {
       channel: channel as 'dine_in' | 'takeout' | 'delivery' | 'other',
       total,
       note,
       items: mode === 'items' ? order : [],
       isPaid: !newSaleUnpaid,
-    })
+    }
+    const wasEdit = !!editing
+    const result = editing
+      ? await updateSale(editing.id, { ...payload, keepItems: editHasDeletedDish })
+      : await logSale(payload)
     if (result?.error) { setError(result.error); setLoading(false); return }
     setOpen(false); resetModal(); setLoading(false)
+    if (wasEdit) { toast('Sale updated'); return }
     toast(newSaleUnpaid ? 'Sale logged · marked unpaid' : 'Sale logged')
   }
 
@@ -566,7 +602,7 @@ export default function SalesClient({
                       type="button"
                       onClick={() => handleTogglePaid(sale.id, paid)}
                       title={paid ? 'Tap to mark as unpaid' : 'Tap to mark as paid'}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border transition-colors ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-colors ${
                         paid
                           ? 'bg-success/15 text-success border-success/30 hover:bg-success/25'
                           : 'bg-warn/15 text-warn border-warn/30 hover:bg-warn/25'
@@ -579,7 +615,7 @@ export default function SalesClient({
                       <button
                         type="button"
                         onClick={() => handleTogglePaid(sale.id, paid)}
-                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-accent text-canvas hover:bg-accent-2 transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-accent text-canvas hover:bg-accent-2 transition-colors"
                       >
                         <svg width="11" height="11" viewBox="0 0 13 13" fill="none" aria-hidden="true">
                           <path d="M2 6.5l3 3 6-6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
@@ -594,6 +630,19 @@ export default function SalesClient({
                       {formatCurrency(sale.total)}
                     </span>
 
+                    {!sale.isOnline && (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openEdit(sale) }}
+                        className="transition-colors p-1 rounded-md text-ink-4 hover:text-ink hover:bg-surface-2"
+                        aria-label="Edit sale"
+                        title="Edit sale"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                          <path d="M9.5 2.5l2 2L5 11H3V9l6.5-6.5z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"/>
+                        </svg>
+                      </button>
+                    )}
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDelete(sale.id) }}
                       className={`transition-colors p-1 rounded text-xs font-semibold ${
@@ -664,7 +713,7 @@ export default function SalesClient({
       <Modal
         open={open}
         onClose={() => { setOpen(false); resetModal() }}
-        title="Log sale"
+        title={editing ? 'Edit sale' : 'Log sale'}
         icon={
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
             <rect x="1" y="4" width="12" height="9" rx="1" stroke="currentColor" strokeWidth="1.3"/>
@@ -674,22 +723,31 @@ export default function SalesClient({
       >
         <form onSubmit={handleSubmit} className="space-y-4">
 
+          {editHasDeletedDish ? (
+            <p className="text-xs text-ink-4 rounded-lg bg-surface-2 border border-hair px-3 py-2">
+              A dish on this sale was removed from the menu, so its items stay as logged. You can change the total, channel, note and paid status.
+            </p>
+          ) : (
           <div className="flex rounded-lg overflow-hidden border border-hair bg-surface-2 p-0.5 gap-0.5">
             <button
               type="button"
               onClick={() => { setMode('items'); setError('') }}
-              className={`flex-1 py-1.5 rounded-md text-xs font-medium transition-colors active:scale-[0.97] ${mode === 'items' ? 'bg-surface text-ink' : 'text-ink-3 hover:text-ink'}`}
+              className={`flex-1 py-1.5 rounded-md text-xs font-medium transition-all active:scale-[0.97] ${mode === 'items' ? 'bg-surface text-ink shadow-sm ring-1 ring-hair' : 'text-ink-3 hover:text-ink'}`}
             >
               Add items
             </button>
             <button
               type="button"
               onClick={() => { setMode('manual'); setError('') }}
-              className={`flex-1 py-1.5 rounded-md text-xs font-medium transition-colors active:scale-[0.97] ${mode === 'manual' ? 'bg-surface text-ink' : 'text-ink-3 hover:text-ink'}`}
+              className={`flex-1 py-1.5 rounded-md text-xs font-medium transition-all active:scale-[0.97] ${mode === 'manual' ? 'bg-surface text-ink shadow-sm ring-1 ring-hair' : 'text-ink-3 hover:text-ink'}`}
             >
               Enter total
             </button>
           </div>
+          )}
+          {editing && !editHasDeletedDish && mode === 'manual' && editing.items.length > 0 && (
+            <p className="text-xs text-ink-4">Saving a total in place of items removes the item list and puts its stock back.</p>
+          )}
 
           {mode === 'items' ? (
             <>
@@ -805,7 +863,7 @@ export default function SalesClient({
             disabled={loading || (mode === 'items' && order.length === 0 && dishes.length > 0)}
             className="w-full py-2.5 btn-primary rounded-lg"
           >
-            {loading ? 'Saving…' : `Save sale${mode === 'items' && orderTotal > 0 ? ` · ${formatCurrency(orderTotal)}` : ''}`}
+            {loading ? 'Saving…' : `${editing ? 'Save changes' : 'Save sale'}${mode === 'items' && orderTotal > 0 ? ` · ${formatCurrency(orderTotal)}` : ''}`}
           </button>
         </form>
       </Modal>

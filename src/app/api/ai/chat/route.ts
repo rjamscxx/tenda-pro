@@ -4,7 +4,8 @@ import { requireVenue } from '@/lib/queries/auth'
 import { isPremium } from '@/lib/plan'
 import { db } from '@/lib/db'
 import { accounts } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import { AI_TOOLS, runTool } from '@/lib/ai/tools'
 
 export const runtime = 'nodejs'
@@ -14,10 +15,17 @@ export const maxDuration = 60
 const DAILY_TOKEN_BUDGET = 200_000
 const MODEL = 'claude-sonnet-4-6'
 
-interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-}
+// Only the recent part of a chat is sent on, and each message is capped, so
+// one request cannot burn the day's budget or send a huge payload.
+const MAX_HISTORY = 20
+const MAX_MESSAGE_CHARS = 4000
+
+const ChatSchema = z.object({
+  messages: z.array(z.object({
+    role:    z.enum(['user', 'assistant']),
+    content: z.string().trim().min(1).max(MAX_MESSAGE_CHARS, 'That message is too long. Keep it under 4,000 characters.'),
+  })).min(1).max(200),
+})
 
 function todayInTz(tz: string): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: tz })
@@ -58,15 +66,21 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  let body: { messages?: ChatMessage[] }
+  let raw: unknown
   try {
-    body = await req.json()
+    raw = await req.json()
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
-  const incoming = body.messages ?? []
-  if (!Array.isArray(incoming) || incoming.length === 0) {
-    return NextResponse.json({ error: 'No messages.' }, { status: 400 })
+  const parsed = ChatSchema.safeParse(raw)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid messages.' }, { status: 400 })
+  }
+  // Keep the last few turns, and start on a user turn as the API requires.
+  let incoming = parsed.data.messages.slice(-MAX_HISTORY)
+  while (incoming.length && incoming[0].role !== 'user') incoming = incoming.slice(1)
+  if (incoming.length === 0 || incoming[incoming.length - 1].role !== 'user') {
+    return NextResponse.json({ error: 'No question to answer.' }, { status: 400 })
   }
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
@@ -80,6 +94,19 @@ export async function POST(req: NextRequest) {
 
   let totalInputTokens = 0
   let totalOutputTokens = 0
+
+  // Adds this request's tokens in the database itself, so two chats sent at
+  // the same moment both count, and a new day starts the count over.
+  async function recordUsage() {
+    const used = totalInputTokens + totalOutputTokens
+    if (used <= 0) return
+    await db.update(accounts)
+      .set({
+        aiTokensToday: sql`CASE WHEN ${accounts.aiTokensDate} = ${today} THEN ${accounts.aiTokensToday} + ${used} ELSE ${used} END`,
+        aiTokensDate:  today,
+      })
+      .where(eq(accounts.id, account.id))
+  }
   let finalText = ''
   // Hard cap on tool-use loops in case the model gets stuck
   const MAX_TURNS = 8
@@ -154,6 +181,8 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // Surface Anthropic-side issues (bad key, rate limit, model error) as clean JSON
     console.error('[api/ai/chat] anthropic call failed', err)
+    // Turns that finished before the failure still used tokens.
+    await recordUsage().catch(e => console.error('[api/ai/chat] usage not saved', e))
     if (err instanceof Anthropic.APIError) {
       const userMessage =
         err.status === 401 ? 'AI service is misconfigured (invalid API key). Contact support.' :
@@ -165,14 +194,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Something went wrong while generating a response.' }, { status: 500 })
   }
 
-  // Persist the usage delta against the venue-local day
+  await recordUsage()
   const totalTokens = totalInputTokens + totalOutputTokens
-  await db.update(accounts)
-    .set({
-      aiTokensToday: tokensUsedToday + totalTokens,
-      aiTokensDate:  today,
-    })
-    .where(eq(accounts.id, account.id))
 
   return NextResponse.json({
     message: finalText || 'I couldn\'t produce a response. Try rephrasing your question.',
