@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Sample business "Kusina ni Aling Nena (Sample)": a Filipino carinderia with 20 dishes and recipes, 33 ingredients from 5 suppliers (some low or out of stock), a month of sales across dine-in, takeout and delivery with a few open tabs, expenses, 4 staff with shifts and a payroll run, waste logs and opening and closing checklists. `npm run db:seed-demo -- --email <owner email>` adds it as a separate venue on an existing account; `--fresh` rebuilds it.
 - Edit a logged sale: a pencil on each counter sale opens it in the same form to fix the channel, items, total, note or paid status. Stock follows the change, and each edit is recorded in the activity log. Online orders still change only through Confirm or Reject.
 - Reorder list on Inventory: every low or out-of-stock ingredient, grouped by supplier, with how much to order (enough to get back to twice the low-stock level) and an estimated cost. "Copy order" writes a message ready to send to the supplier, and "Mark received" opens the delivery form already filled in.
 - Receive Delivery can filter by supplier, lists low items first, and takes what was paid per line. A price updates that ingredient's cost per unit, so dish costs follow the latest price, and the delivery can be added to Expenses as one Ingredients entry.
@@ -15,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Sales loads only the chosen period (This month by default) and the newest 200 sales in it, with "Show 200 older sales" for more, so the page stays fast as history grows. The header's entry count and total still cover the whole period, and switching period remembers your last choice.
+- The "Pre-fill" option at sign-up now loads a starter version of the sample carinderia (menu, stock, suppliers, a week of sales and checklists) in place of the small coffee-shop demo.
 - The Settings upgrade card now says 14-day free trial, matching the trial's real length.
 - App design system v2: every button shares one 12px corner, fields match it, and keyboard focus shows a soft accent halo. Light themes get white fields, white secondary buttons and calmer, warmer shadows.
 - Status chips (sales channel, stock level, shift state, categories) are now true pills, and the filter rows on Sales and Expenses are rounded chips with a dark active state. The Reports leaderboard toggle is a proper segmented control.

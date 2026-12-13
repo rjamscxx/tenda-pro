@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest'
+import { buildDemoBusiness, manilaDate } from './business'
+
+let n = 0
+const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`
+const now = new Date('2026-12-13T10:30:00Z') // 6:30 PM in Manila
+const build = (seed = 1) => buildDemoBusiness({ venueId: 'v1', userId: 'u1', now, days: 30, seed, uuid })
+
+describe('buildDemoBusiness', () => {
+  it('is repeatable for the same seed', () => {
+    n = 0; const a = build()
+    n = 0; const b = build()
+    expect(b.sales.map(s => s.total)).toEqual(a.sales.map(s => s.total))
+    expect(b.expenses.length).toBe(a.expenses.length)
+  })
+
+  it('keeps every sale inside the window and never in the future', () => {
+    const { sales } = build()
+    expect(sales.length).toBeGreaterThan(600)
+    for (const s of sales) {
+      expect(s.soldAt.getTime()).toBeLessThanOrEqual(now.getTime())
+      expect(manilaDate(s.soldAt) >= '2026-11-14').toBe(true)
+    }
+  })
+
+  it('makes each sale total match its items', () => {
+    const { sales, saleItems } = build()
+    const sum = new Map<string, number>()
+    for (const i of saleItems) sum.set(i.saleId, (sum.get(i.saleId) ?? 0) + i.qty * i.unitPrice)
+    for (const s of sales) expect(sum.get(s.id)).toBe(s.total)
+  })
+
+  it('links every recipe and sale item to a dish and ingredient that exist', () => {
+    const b = build()
+    const dishIds = new Set(b.dishes.map(d => d.id))
+    const ingIds = new Set(b.ingredients.map(i => i.id))
+    for (const r of b.recipeItems) { expect(dishIds.has(r.dishId)).toBe(true); expect(ingIds.has(r.ingredientId)).toBe(true) }
+    for (const i of b.saleItems) expect(dishIds.has(i.dishId)).toBe(true)
+  })
+
+  it('has some low-stock ingredients and open tabs to show', () => {
+    const b = build()
+    const low = b.ingredients.filter(i => Number(i.stockQty) <= Number(i.lowStockThreshold))
+    expect(low.length).toBeGreaterThanOrEqual(3)
+    expect(b.sales.some(s => !s.isPaid)).toBe(true)
+  })
+
+  it('keeps one shift per employee per day and a balanced payroll', () => {
+    const b = build()
+    const keys = b.shifts.map(s => `${s.employeeId}:${s.shiftDate}`)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const run of b.payrollRuns) {
+      const items = b.payrollItems.filter(i => i.payrollRunId === run.id)
+      expect(items.reduce((s, i) => s + i.netPay, 0)).toBe(run.totalNet)
+      expect(run.totalGross - run.totalDeductions).toBe(run.totalNet)
+    }
+  })
+
+  it('marks suppliers and expenses as sample data', () => {
+    const b = build()
+    expect(b.suppliers.every(s => s.notes.includes('Sample data'))).toBe(true)
+    expect(b.expenses.every(e => e.note.includes('Sample data'))).toBe(true)
+  })
+})
