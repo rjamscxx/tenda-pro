@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- POS cash received: tap Exact or a likely bill (₱350, ₱400, ₱500, ₱1,000 and so on) or type an amount, and the checkout shows the change or how much is short. The receipt prints Cash and Change.
+- The sidebar shows how many ingredients are at or below their low-stock level next to Inventory.
+
 ### Changed
+- The AI chat bubble no longer shows on the POS and kitchen screens, where it sat on the Charge button.
 - Dishes switched off the menu show "Off menu" and fade in the list instead of saying "Available". The sold-out pill reads "Sold out today" and Available is green.
 - On a phone, the POS header drops the business name and clock so search fits, and the top Today bar stays on one line.
 - The Menu QR button moves into the page header on both tabs, away from the AI chat bubble.
