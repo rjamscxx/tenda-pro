@@ -5,7 +5,10 @@ import { suppliers, ingredients } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro } from '@/lib/plan'
 import { z } from 'zod'
+
+const PRO_ONLY = 'Suppliers is a Pro feature. Upgrade in Settings to keep using it.'
 
 const SupplierSchema = z.object({
   name:        z.string().min(1, 'Name is required').max(120),
@@ -24,7 +27,8 @@ export async function addSupplier(input: {
 }): Promise<{ error?: string }> {
   const parsed = SupplierSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+  if (!isPro(account)) return { error: PRO_ONLY }
 
   await db.insert(suppliers).values({
     venueId:     venue.id,
@@ -49,7 +53,8 @@ export async function updateSupplier(id: string, input: {
 }): Promise<{ error?: string }> {
   const parsed = SupplierSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+  if (!isPro(account)) return { error: PRO_ONLY }
 
   const [row] = await db.select({ id: suppliers.id })
     .from(suppliers)
@@ -95,7 +100,8 @@ export async function deleteSupplier(id: string): Promise<{ error?: string }> {
 }
 
 export async function assignSupplierToIngredient(ingredientId: string, supplierId: string | null): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+  if (supplierId && !isPro(account)) return { error: PRO_ONLY }
 
   if (supplierId) {
     const [sup] = await db.select({ id: suppliers.id })

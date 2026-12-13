@@ -2,13 +2,18 @@ import { db } from '@/lib/db'
 import { suppliers, ingredients } from '@/lib/db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro } from '@/lib/plan'
+import ProLockPage from '@/components/ui/ProLockPage'
 import SuppliersClient from './SuppliersClient'
 
 export const revalidate = 30
 export const metadata = { title: 'Suppliers — Tenda Pro' }
 
 export default async function SuppliersPage() {
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+  if (!isPro(account)) {
+    return <ProLockPage feature="Suppliers" hasUsedTrial={!!account.trialStartedAt} />
+  }
 
   const [allSuppliers, allIngredients] = await Promise.all([
     db

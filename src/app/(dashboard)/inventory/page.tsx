@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { ingredients, suppliers, auditLogs } from '@/lib/db/schema'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { isPro, isPremium, BASIC_INGREDIENT_LIMIT } from '@/lib/plan'
 import { computeInventoryForecast } from '@/lib/queries/inventory-forecast'
@@ -32,7 +32,7 @@ export default async function InventoryPage() {
       .orderBy(ingredients.name),
     db.select()
       .from(auditLogs)
-      .where(and(eq(auditLogs.venueId, venue.id), eq(auditLogs.action, 'stock.adjusted')))
+      .where(and(eq(auditLogs.venueId, venue.id), inArray(auditLogs.action, ['stock.adjusted', 'stock.received'])))
       .orderBy(desc(auditLogs.createdAt))
       .limit(200),
     // Premium-only forecast — query is small and Drizzle short-circuits if the
@@ -64,7 +64,7 @@ export default async function InventoryPage() {
 
   return (
     <div className="flex flex-col h-full">
-      <InventoryClient ingredients={rows} movements={movements} isPro={pro} isPremium={premium} isBasic={isBasic} ingredientLimit={BASIC_INGREDIENT_LIMIT} />
+      <InventoryClient venueName={venue.name} ingredients={rows} movements={movements} isPro={pro} isPremium={premium} isBasic={isBasic} ingredientLimit={BASIC_INGREDIENT_LIMIT} />
     </div>
   )
 }

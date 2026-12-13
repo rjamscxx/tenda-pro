@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Modal from '@/components/ui/Modal'
 import { adjustStock, addIngredient, updateIngredient, deleteIngredient, bulkReceiveStock } from './actions'
 import { formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
+import { buildReorderGroups, buildOrderMessage, suggestedOrderQty } from '@/lib/reorder'
 
 const UNITS = ['kg', 'g', 'L', 'mL', 'pcs', 'box', 'bag', 'bottle', 'pack', 'can', 'jar', 'loaf']
 
@@ -64,6 +65,7 @@ function fmtQty(qty: number) {
 }
 
 export default function InventoryClient({
+  venueName = 'our store',
   ingredients,
   movements,
   isPro,
@@ -71,6 +73,7 @@ export default function InventoryClient({
   isBasic = false,
   ingredientLimit = 15,
 }: {
+  venueName?: string
   ingredients: Ingredient[]
   movements: Movement[]
   isPro: boolean
@@ -143,10 +146,43 @@ export default function InventoryClient({
   // Receive Delivery modal
   const [receiveOpen, setReceiveOpen] = useState(false)
   const [receiveLoading, setReceiveLoading] = useState(false)
+  const [receiveError, setReceiveError] = useState('')
   const [receiveQtys, setReceiveQtys] = useState<Record<string, string>>({})
+  const [receiveCosts, setReceiveCosts] = useState<Record<string, string>>({})
+  const [receiveSupplier, setReceiveSupplier] = useState<string>('all')
+  const [receiveLogExpense, setReceiveLogExpense] = useState(true)
 
-  function openReceive() {
-    setReceiveQtys({})
+  // Suppliers that appear on at least one ingredient, for the delivery filter.
+  const supplierOptions = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const i of ingredients) if (i.supplierId) m.set(i.supplierId, i.supplierName ?? 'Supplier')
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [ingredients])
+
+  const receiveList = useMemo(() => {
+    const list = receiveSupplier === 'all'
+      ? ingredients
+      : ingredients.filter(i => (receiveSupplier === 'none' ? !i.supplierId : i.supplierId === receiveSupplier))
+    // Items that are low or out come first: those are usually what arrived.
+    return [...list].sort((a, b) => {
+      const an = suggestedOrderQty(a.stockQty, a.lowStockThreshold, a.unit) > 0 ? 0 : 1
+      const bn = suggestedOrderQty(b.stockQty, b.lowStockThreshold, b.unit) > 0 ? 0 : 1
+      return an - bn || a.name.localeCompare(b.name)
+    })
+  }, [ingredients, receiveSupplier])
+
+  const receiveCostTotal = Object.entries(receiveQtys).reduce((sum, [id, q]) => {
+    if (!(parseFloat(q) > 0)) return sum
+    const c = parseFloat(receiveCosts[id] ?? '')
+    return c > 0 ? sum + Math.round(c * 100) : sum
+  }, 0)
+
+  function openReceive(prefill?: { supplierId: string | null; lines: { id: string; orderQty: number }[] }) {
+    setReceiveQtys(prefill ? Object.fromEntries(prefill.lines.map(l => [l.id, String(l.orderQty)])) : {})
+    setReceiveCosts({})
+    setReceiveError('')
+    setReceiveSupplier(prefill ? (prefill.supplierId ?? 'none') : 'all')
+    setReceiveLogExpense(true)
     setReceiveOpen(true)
   }
 
@@ -154,13 +190,39 @@ export default function InventoryClient({
     e.preventDefault()
     const items = Object.entries(receiveQtys)
       .filter(([, qty]) => parseFloat(qty) > 0)
-      .map(([ingredientId, qty]) => ({ ingredientId, qty: parseFloat(qty) }))
-    if (items.length === 0) return
+      .map(([ingredientId, qty]) => {
+        const cost = parseFloat(receiveCosts[ingredientId] ?? '')
+        return { ingredientId, qty: parseFloat(qty), ...(cost > 0 ? { totalCost: Math.round(cost * 100) } : {}) }
+      })
+    if (items.length === 0) { setReceiveError('Enter at least one quantity.'); return }
+    const vendor = receiveSupplier !== 'all' && receiveSupplier !== 'none'
+      ? supplierOptions.find(([id]) => id === receiveSupplier)?.[1]
+      : undefined
     setReceiveLoading(true)
-    await bulkReceiveStock(items)
-    setReceiveOpen(false)
+    setReceiveError('')
+    const res = await bulkReceiveStock({ items, logExpense: receiveLogExpense, vendor })
     setReceiveLoading(false)
-    toast('Delivery received')
+    if (res?.error) { setReceiveError(res.error); return }
+    setReceiveOpen(false)
+    toast(receiveLogExpense && receiveCostTotal > 0
+      ? `Delivery received · ${formatCurrency(receiveCostTotal)} added to expenses`
+      : 'Delivery received')
+  }
+
+  // Reorder list modal
+  const [reorderOpen, setReorderOpen] = useState(false)
+  const reorderGroups = useMemo(() => buildReorderGroups(ingredients), [ingredients])
+  const reorderCount = reorderGroups.reduce((n, g) => n + g.lines.length, 0)
+
+  async function copyOrder(groupIndex: number) {
+    const g = reorderGroups[groupIndex]
+    if (!g) return
+    try {
+      await navigator.clipboard.writeText(buildOrderMessage(g, venueName))
+      toast(`Order for ${g.supplierName} copied`)
+    } catch {
+      toast('Could not copy. Select the list and copy it by hand.', 'error')
+    }
   }
 
   async function handleAdd(e: React.FormEvent) {
@@ -202,7 +264,8 @@ export default function InventoryClient({
 
   async function handleDelete(id: string) {
     if (!confirm('Delete this ingredient? This cannot be undone.')) return
-    await deleteIngredient(id)
+    const res = await deleteIngredient(id)
+    if (res?.error) { toast(res.error, 'error'); return }
     toast('Ingredient deleted', 'info')
   }
 
@@ -296,7 +359,18 @@ export default function InventoryClient({
               🔒 CSV
             </a>
           )}
-          <button onClick={openReceive} className="px-4 py-2 rounded-lg bg-surface-2 border border-hair text-ink-2 text-sm font-medium hover:bg-surface-3 transition-colors active:scale-[0.97]">
+          <button
+            onClick={() => setReorderOpen(true)}
+            className="px-4 py-2 rounded-lg bg-surface-2 border border-hair text-ink-2 text-sm font-medium hover:bg-surface-3 transition-colors active:scale-[0.97] flex items-center gap-1.5"
+          >
+            Reorder list
+            {reorderCount > 0 && (
+              <span className="min-w-5 h-5 px-1.5 rounded-full bg-warn/15 text-warn text-[11px] font-semibold tabular inline-flex items-center justify-center">
+                {reorderCount}
+              </span>
+            )}
+          </button>
+          <button onClick={() => openReceive()} className="px-4 py-2 rounded-lg bg-surface-2 border border-hair text-ink-2 text-sm font-medium hover:bg-surface-3 transition-colors active:scale-[0.97]">
             Receive Delivery
           </button>
           {isBasic && ingredients.length >= ingredientLimit ? (
@@ -655,28 +729,146 @@ export default function InventoryClient({
         icon={<svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M1 7h12M5 3l-4 4 4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>}
       >
         <form onSubmit={handleReceive} className="space-y-4">
-          <p className="text-xs text-ink-4">Enter quantities received. Leave blank to skip.</p>
-          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-            {ingredients.map(ing => (
-              <div key={ing.id} className="flex items-center gap-3">
-                <span className="flex-1 min-w-0 text-sm text-ink truncate">{ing.name}</span>
-                <span className="text-xs text-ink-4 w-8 shrink-0 text-right uppercase tracking-wider">{ing.unit}</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.001"
-                  value={receiveQtys[ing.id] ?? ''}
-                  onChange={e => setReceiveQtys(prev => ({ ...prev, [ing.id]: e.target.value }))}
-                  className="w-24 shrink-0 px-3 py-2 rounded-lg bg-canvas border border-hair text-ink text-sm tabular focus:outline-none focus:border-accent transition-colors"
-                  placeholder="0"
-                />
-              </div>
-            ))}
+          {supplierOptions.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-ink-3 uppercase tracking-wider">From</label>
+              <select
+                value={receiveSupplier}
+                onChange={e => setReceiveSupplier(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-canvas border border-hair text-ink text-sm focus:outline-none focus:border-accent transition-colors"
+              >
+                <option value="all">All ingredients</option>
+                {supplierOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                <option value="none">No supplier set</option>
+              </select>
+            </div>
+          )}
+          <p className="text-xs text-ink-4">
+            Enter what arrived. Add what you paid for a line to update its cost per unit. Leave blank to skip.
+          </p>
+          <div className="flex items-center gap-3 text-[10px] font-medium text-ink-4 uppercase tracking-wider">
+            <span className="flex-1">Ingredient</span>
+            <span className="w-20 shrink-0 text-right">Qty</span>
+            <span className="w-24 shrink-0 text-right">Paid (₱)</span>
           </div>
+          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+            {receiveList.length === 0 && (
+              <p className="text-sm text-ink-4 py-4 text-center">No ingredients for this supplier yet.</p>
+            )}
+            {receiveList.map(ing => {
+              const low = suggestedOrderQty(ing.stockQty, ing.lowStockThreshold, ing.unit) > 0
+              return (
+                <div key={ing.id} className="flex items-center gap-3">
+                  <span className="flex-1 min-w-0 text-sm text-ink truncate">
+                    {ing.name}
+                    <span className="ml-1.5 text-[11px] text-ink-4 uppercase">{ing.unit}</span>
+                    {low && <span className="ml-1.5 text-[10px] font-semibold text-warn">LOW</span>}
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    inputMode="decimal"
+                    aria-label={`${ing.name} quantity received`}
+                    value={receiveQtys[ing.id] ?? ''}
+                    onChange={e => setReceiveQtys(prev => ({ ...prev, [ing.id]: e.target.value }))}
+                    className="w-20 shrink-0 px-2.5 py-2 rounded-lg bg-canvas border border-hair text-ink text-sm tabular text-right focus:outline-none focus:border-accent transition-colors"
+                    placeholder="0"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    aria-label={`${ing.name} amount paid`}
+                    value={receiveCosts[ing.id] ?? ''}
+                    onChange={e => setReceiveCosts(prev => ({ ...prev, [ing.id]: e.target.value }))}
+                    className="w-24 shrink-0 px-2.5 py-2 rounded-lg bg-canvas border border-hair text-ink text-sm tabular text-right focus:outline-none focus:border-accent transition-colors"
+                    placeholder="optional"
+                  />
+                </div>
+              )
+            })}
+          </div>
+          {receiveCostTotal > 0 && (
+            <label className="flex items-center justify-between gap-3 rounded-lg border border-hair bg-surface-2 px-3 py-2.5 cursor-pointer">
+              <span className="text-sm text-ink-2">
+                Add <span className="font-semibold text-ink tabular">{formatCurrency(receiveCostTotal)}</span> to Expenses as Ingredients
+              </span>
+              <input
+                type="checkbox"
+                checked={receiveLogExpense}
+                onChange={e => setReceiveLogExpense(e.target.checked)}
+                className="accent-accent w-4 h-4"
+              />
+            </label>
+          )}
+          {receiveError && <p className="text-xs text-danger">{receiveError}</p>}
           <button type="submit" disabled={receiveLoading} className="w-full py-2.5 btn-primary rounded-lg">
             {receiveLoading ? 'Saving…' : 'Receive Stock'}
           </button>
         </form>
+      </Modal>
+
+      {/* ── Reorder List Modal ── */}
+      <Modal
+        open={reorderOpen}
+        onClose={() => setReorderOpen(false)}
+        title="Reorder list"
+        icon={<svg width="13" height="13" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M2 7h10M2 10.5h6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>}
+      >
+        {reorderGroups.length === 0 ? (
+          <div className="py-6 text-center space-y-1">
+            <p className="text-sm font-medium text-ink">Nothing to reorder</p>
+            <p className="text-xs text-ink-4">Every ingredient with a low-stock level is above it.</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-xs text-ink-4">
+              Low and out-of-stock items, with enough to bring each back to twice its low-stock level. Costs use the last price you paid.
+            </p>
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+              {reorderGroups.map((g, gi) => (
+                <div key={g.supplierId ?? 'none'} className="rounded-lg border border-hair bg-surface-2 overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-hair">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink truncate">{g.supplierName}</p>
+                      {g.estTotal > 0 && <p className="text-[11px] text-ink-4 tabular">About {formatCurrency(g.estTotal)}</p>}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => copyOrder(gi)}
+                        className="px-2.5 py-1.5 rounded-md border border-hair text-xs font-medium text-ink-2 hover:bg-surface-3 transition-colors"
+                      >
+                        Copy order
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setReorderOpen(false); openReceive({ supplierId: g.supplierId, lines: g.lines }) }}
+                        className="px-2.5 py-1.5 rounded-md bg-accent/10 text-accent text-xs font-medium hover:bg-accent/15 transition-colors"
+                      >
+                        Mark received
+                      </button>
+                    </div>
+                  </div>
+                  <ul className="divide-y divide-hair">
+                    {g.lines.map(l => (
+                      <li key={l.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                        <span className="flex-1 min-w-0 truncate text-ink">
+                          {l.name}
+                          {l.out && <span className="ml-1.5 text-[10px] font-semibold text-danger">OUT</span>}
+                        </span>
+                        <span className="text-xs text-ink-4 tabular">has {fmtQty(l.stockQty)}</span>
+                        <span className="w-24 text-right font-medium text-ink tabular">{fmtQty(l.orderQty)} {l.unit}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </Modal>
 
       {/* ── Adjust Stock Modal ── */}

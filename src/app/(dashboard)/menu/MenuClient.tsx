@@ -89,7 +89,8 @@ export default function MenuClient({
 
   async function handleDelete(id: string, name: string) {
     if (!confirm(`Delete "${name}"? This cannot be undone.`)) return
-    await deleteIngredient(id)
+    const res = await deleteIngredient(id)
+    if (res?.error) { toast(res.error, 'error'); return }
     toast('Ingredient deleted', 'info')
   }
 
