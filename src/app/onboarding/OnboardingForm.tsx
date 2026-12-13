@@ -234,7 +234,7 @@ export default function OnboardingForm({
         </div>
         <div>
           <p className="text-sm font-medium text-ink">Load sample data</p>
-          <p className="text-xs text-ink-4 mt-0.5">Pre-fill with demo ingredients, menu items, and sales so you can explore right away</p>
+          <p className="text-xs text-ink-4 mt-0.5">Pre-fill with a sample Filipino eatery: menu, stock, suppliers and a week of sales</p>
         </div>
       </label>
 
