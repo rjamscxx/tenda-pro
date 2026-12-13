@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- PayMongo checkout now charges the advertised prices: ₱399/month and ₱4,000/year (were ₱10 and ₱300 test amounts). Receipt name reads "Tenda Pro" instead of "Tenda Pro Pro".
+- Landing copy matches the app: 14 days of Pro at signup (was "No trial period"), 20 themes everywhere (was 21+4, 25 and 36), free plan labelled "Basic · Free" to match Settings and the FAQ.
+- Public links, emails, sitemap, robots and the social image use `NEXT_PUBLIC_SITE_URL`, defaulting to tenda-pro.vercel.app, because tenda.ph is not connected yet.
+
+### Removed
+- Unused `activatePlan` server action, which could switch an account to Pro without payment.
+
 ### Added
 - `GET /api/health` liveness endpoint — returns `{ status, time }` for uptime monitors
 - Loading skeleton (`loading.tsx`) for all dashboard modules — eliminates blank-screen flashes on navigation

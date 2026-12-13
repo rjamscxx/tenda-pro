@@ -3,6 +3,7 @@ import { dishes, venues } from '@/lib/db/schema'
 import { eq, and, asc } from 'drizzle-orm'
 import type { Metadata } from 'next'
 import OrderClient from './OrderClient'
+import { SITE_URL } from '@/lib/site'
 
 export const revalidate = 60
 
@@ -238,7 +239,7 @@ export default async function PublicMenuPage({ params }: { params: Promise<{ ven
           <p className="text-[10px] text-ink-4">
             powered by{' '}
             <a
-              href="https://tenda.ph"
+              href={SITE_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent hover:underline underline-offset-2"

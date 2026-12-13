@@ -2,7 +2,7 @@
 
 The app I wish every small restaurant owner here had. It's the back office for a café or restaurant: point of sale, what's in stock, what sold, what it cost, and who's working, all in one place instead of five notebooks and a group chat.
 
-Live: **[tenda.ph](https://tenda.ph)**
+Live: **[tenda-pro.vercel.app](https://tenda-pro.vercel.app)**
 
 ![Dashboard](demo-1-dashboard.png)
 

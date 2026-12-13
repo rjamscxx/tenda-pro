@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createHmac } from 'crypto'
-import { verifyWebhookSignature } from './paymongo'
+import { verifyWebhookSignature, planForAmount, PLAN_AMOUNTS } from './paymongo'
 
 const SECRET = 'whsec_test_secret'
 
@@ -59,5 +59,26 @@ describe('verifyWebhookSignature', () => {
   it('throws when PAYMONGO_WEBHOOK_SECRET is not set', () => {
     delete process.env.PAYMONGO_WEBHOOK_SECRET
     expect(() => verifyWebhookSignature('{}', 't=123,te=abc')).toThrow('PAYMONGO_WEBHOOK_SECRET is not set')
+  })
+})
+
+describe('planForAmount', () => {
+  it('charges the advertised prices in centavos (₱399/mo, ₱4,000/yr)', () => {
+    expect(PLAN_AMOUNTS.pro_monthly).toBe(39900)
+    expect(PLAN_AMOUNTS.pro_annual).toBe(400000)
+  })
+
+  it('maps the monthly price to 30 days of Pro', () => {
+    expect(planForAmount(39900)).toEqual({ plan: 'pro', days: 30 })
+  })
+
+  it('maps the annual price to 365 days of Pro', () => {
+    expect(planForAmount(400000)).toEqual({ plan: 'pro', days: 365 })
+  })
+
+  it('rejects the old test amounts and anything else', () => {
+    expect(planForAmount(1000)).toBeNull()
+    expect(planForAmount(30000)).toBeNull()
+    expect(planForAmount(0)).toBeNull()
   })
 })

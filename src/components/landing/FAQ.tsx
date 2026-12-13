@@ -5,7 +5,7 @@ import { useState } from 'react';
 const items = [
   {
     q: 'Is Tenda Pro really free?',
-    a: 'Yes — the Basic plan is free forever for one business with no time limit. Sales tracking, expense logging, menu with recipe costing (up to 20 dishes), inventory, and 6-month reports are all included at no cost. Pro (₱399/mo or ₱4,000/yr) unlocks unlimited dishes, employees, payroll, waste log, advanced analytics, forecasting, daily digest email, and CSV exports.',
+    a: 'Yes — the Basic plan (Free on the pricing table) is free forever for one business with no time limit. Sales tracking, expense logging, menu with recipe costing (up to 20 dishes), inventory, and 6-month reports are all included at no cost. Pro (₱399/mo or ₱4,000/yr) unlocks unlimited dishes, employees, payroll, waste log, advanced analytics, forecasting, daily digest email, and CSV exports.',
   },
   {
     q: 'Do I need a credit card to sign up?',

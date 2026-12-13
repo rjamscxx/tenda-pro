@@ -7,6 +7,7 @@ import { sales, saleItems, expenses, wasteLogs, dishes } from '@/lib/db/schema'
 import { and, eq, sql, desc } from 'drizzle-orm'
 import { createClient } from '@/lib/supabase/server'
 import { resend, FROM_EMAIL } from '@/lib/resend'
+import { SITE_URL } from '@/lib/site'
 
 function formatPHP(cents: number) {
   return `₱${(cents/100).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
@@ -107,7 +108,7 @@ export async function emailCloseOut() {
       ` : ''}
     </div>
     <div style="padding:16px 28px;border-top:1px solid #ede8de;text-align:center;">
-      <p style="margin:0;font-size:11px;color:#636f6b;">Sent by <a href="https://tenda.ph" style="color:#1f5f4a;text-decoration:none;font-weight:600;">Tenda Pro</a></p>
+      <p style="margin:0;font-size:11px;color:#636f6b;">Sent by <a href="${SITE_URL}" style="color:#1f5f4a;text-decoration:none;font-weight:600;">Tenda Pro</a></p>
     </div>
   </div>
 </body></html>`

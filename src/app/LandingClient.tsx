@@ -838,12 +838,12 @@ export default function LandingClient() {
           <div ref={themeCountRef} className="px-8 py-10 lp-fade-up">
             <p className="text-[clamp(2rem,4vw,2.8rem)] font-semibold tracking-tighter text-accent leading-none tabular">{themeCountVal}</p>
             <p className="text-sm font-medium text-ink mt-3">restaurant-specific themes</p>
-            <p className="text-xs text-ink-4 mt-1">Sage, Espresso, Trattoria, Boba, and 21 more</p>
+            <p className="text-xs text-ink-4 mt-1">Sage, Espresso, Trattoria, Boba, and 16 more</p>
           </div>
           <div className="px-8 py-10 md:pr-0 lp-fade-up">
             <p className="text-[clamp(2rem,4vw,2.8rem)] font-semibold tracking-tighter text-accent leading-none">Free</p>
             <p className="text-sm font-medium text-ink mt-3">for one business, forever</p>
-            <p className="text-xs text-ink-4 mt-1">No trial period, no credit card</p>
+            <p className="text-xs text-ink-4 mt-1">14 days of Pro at signup, no credit card</p>
           </div>
         </div>
       </div>
@@ -954,7 +954,7 @@ export default function LandingClient() {
               <ul className="space-y-3">
                 {[
                   'Auto-generated — no extra setup required',
-                  'Matches your app theme (25 styles available)',
+                  'Matches your app theme (20 styles available)',
                   'Always live — updates when you edit your menu',
                   'Works on any phone, no app download needed',
                 ].map(item => (
@@ -1253,7 +1253,7 @@ export default function LandingClient() {
             {/* Free */}
             <div className="pricing-card glass rounded-2xl p-7 space-y-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" style={{ opacity: 0 }}>
               <div>
-                <p className="text-xs font-semibold text-ink-3 uppercase tracking-widest">Free</p>
+                <p className="text-xs font-semibold text-ink-3 uppercase tracking-widest">Basic · Free</p>
                 <p className="text-4xl font-semibold tracking-tighter text-ink mt-2">₱0</p>
                 <p className="text-xs text-ink-4 mt-1">Forever. One business.</p>
               </div>
