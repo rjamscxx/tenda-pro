@@ -65,6 +65,7 @@ export default async function SalesPage() {
         .select({
           saleId:    saleItems.saleId,
           itemId:    saleItems.id,
+          dishId:    saleItems.dishId,
           dishName:  dishes.name,
           qty:       saleItems.qty,
           unitPrice: saleItems.unitPrice,
@@ -90,8 +91,10 @@ export default async function SalesPage() {
       customerName: s.customerName,
       soldAt:       s.soldAt,
       isPaid:       s.isPaid,
+      isOnline:     s.isOnline,
       items: items.map(i => ({
         id:        i.itemId,
+        dishId:    i.dishId,
         dishName:  i.dishName,
         qty:       i.qty,
         unitPrice: i.unitPrice,

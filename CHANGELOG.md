@@ -8,11 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Edit a logged sale: a pencil on each counter sale opens it in the same form to fix the channel, items, total, note or paid status. Stock follows the change, and each edit is recorded in the activity log. Online orders still change only through Confirm or Reject.
 - Reorder list on Inventory: every low or out-of-stock ingredient, grouped by supplier, with how much to order (enough to get back to twice the low-stock level) and an estimated cost. "Copy order" writes a message ready to send to the supplier, and "Mark received" opens the delivery form already filled in.
 - Receive Delivery can filter by supplier, lists low items first, and takes what was paid per line. A price updates that ingredient's cost per unit, so dish costs follow the latest price, and the delivery can be added to Expenses as one Ingredients entry.
 - Deliveries now show in the Inventory movement history alongside manual adjustments.
 
 ### Changed
+- The Settings upgrade card now says 14-day free trial, matching the trial's real length.
 - App design system v2: every button shares one 12px corner, fields match it, and keyboard focus shows a soft accent halo. Light themes get white fields, white secondary buttons and calmer, warmer shadows.
 - Status chips (sales channel, stock level, shift state, categories) are now true pills, and the filter rows on Sales and Expenses are rounded chips with a dark active state. The Reports leaderboard toggle is a proper segmented control.
 - On light themes the active sidebar item is a white key with a hairline instead of a tinted bar, the sidebar edge is a plain hairline, and modal backdrops are a soft veil instead of near-black.
@@ -25,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cards, shadows and the active menu item get soft warm shadows on Tenda Light instead of the dark-screen ones.
 
 ### Security
+- A free trial can be taken only once per account. An account that has paid before can no longer start a new trial after its plan ends, and two quick clicks cannot both start one.
+- AI chat checks every message: at most 4,000 characters each, only the last 20 messages are sent on, and token use is added in the database so chats sent at the same moment all count toward the daily limit, including ones that fail partway.
 - Suppliers is now locked to Pro on the page and in its actions, like the other Pro sections.
 - Setting up a business now uses the signed-in user's own id and email. Before, the browser sent them, so anyone could create accounts and 14-day Pro trials in someone else's name. Business name, contact number and theme are checked too.
 - Pro-only actions (employees, payroll, waste log, shifts) are now checked on the server as well as hidden in the menu, so a Basic account can't call them directly.

@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useToast } from '@/components/ui/Toast'
 import { updateVenue, updateProfile, updateOnlineOrdering, downgradeTofree, deleteAccount, startTrial, activateSubscriptionRequest, rejectSubscriptionRequest, adjustSubscriptionDays } from './actions'
 import InstallButton from '@/components/layout/InstallButton'
 import QRModal from '@/app/(dashboard)/menu/QRModal'
@@ -480,6 +481,7 @@ interface Props {
 
 export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts }: Props) {
   const router = useRouter()
+  const toast = useToast()
   const [active, setActive] = useState(initialTheme)
   const [isPending, startTransition] = useTransition()
   const [planLoading, setPlanLoading] = useState<'trial' | null>(null)
@@ -1012,13 +1014,14 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
                     disabled={!!planLoading}
                     onClick={async () => {
                       setPlanLoading('trial')
-                      await startTrial()
-                      router.refresh()
+                      const res = await startTrial()
+                      if (res?.error) toast(res.error, 'error')
+                      else router.refresh()
                       setPlanLoading(null)
                     }}
                     className="w-full py-2 rounded-lg text-sm font-semibold btn-primary disabled:opacity-60"
                   >
-                    {planLoading === 'trial' ? 'Activating…' : 'Start 7-day free trial →'}
+                    {planLoading === 'trial' ? 'Activating…' : 'Start 14-day free trial →'}
                   </button>
                 )}
                 <button

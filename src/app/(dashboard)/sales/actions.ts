@@ -2,10 +2,10 @@
 
 import { revalidatePath } from 'next/cache'
 import { db } from '@/lib/db'
-import { sales, saleItems, ingredients, dishes } from '@/lib/db/schema'
+import { sales, saleItems, ingredients, dishes, auditLogs } from '@/lib/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
-import { ingredientUsage } from '@/lib/stock'
+import { ingredientUsage, netStockChange } from '@/lib/stock'
 import { z } from 'zod'
 
 const MAX_LINES = 100
@@ -99,6 +99,96 @@ export async function logSale(raw: SaleInput) {
   revalidatePath('/sales')
   revalidatePath('/inventory')
   revalidatePath('/dashboard')
+}
+
+const EditSaleSchema = SaleSchema.pick({ channel: true, total: true, note: true, items: true, isPaid: true }).extend({
+  // true keeps the sale's existing item lines and stock as they are, for a
+  // sale whose dishes were since deleted from the menu.
+  keepItems: z.boolean().optional(),
+})
+
+type EditSaleInput = Pick<SaleInput, 'channel' | 'total' | 'note' | 'items' | 'isPaid'> & { keepItems?: boolean }
+
+/**
+ * Correct a counter sale after it was logged: channel, total, note, paid
+ * state and its item lines. Stock follows the change: the old lines' usage
+ * goes back into stock and the new lines' usage comes out, in one
+ * transaction. Online orders change only through Confirm or Reject.
+ */
+export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ error?: string }> {
+  const { dbUser, venue } = await requireVenue()
+  if (!z.string().uuid().safeParse(saleId).success) return { error: 'Sale not found.' }
+  const parsed = EditSaleSchema.safeParse(raw)
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the sale and try again.' }
+  const input = parsed.data
+
+  if (!input.keepItems && input.items.length > 0) {
+    const ids = [...new Set(input.items.map(i => i.dishId))]
+    const owned = await db.select({ id: dishes.id }).from(dishes)
+      .where(and(eq(dishes.venueId, venue.id), inArray(dishes.id, ids)))
+    if (owned.length !== ids.length) return { error: 'One of those dishes was not found. Refresh and try again.' }
+  }
+
+  const result = await db.transaction(async tx => {
+    const [sale] = await tx.select().from(sales)
+      .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id)))
+      .for('update')
+    if (!sale) return { error: 'Sale not found. It may have been deleted.' }
+    if (sale.isOnline) return { error: 'Online orders change only through Confirm or Reject.' }
+
+    const oldItems = await tx
+      .select({ dishId: saleItems.dishId, qty: saleItems.qty })
+      .from(saleItems)
+      .where(eq(saleItems.saleId, saleId))
+
+    if (!input.keepItems) {
+      // Put back what the old lines used, then take out what the new ones use.
+      const restore = await ingredientUsage(tx, oldItems)
+      const deduct  = await ingredientUsage(tx, input.items)
+      for (const [ingredientId, change] of netStockChange(restore, deduct)) {
+        await tx.update(ingredients)
+          .set({
+            stockQty:  sql`GREATEST('0'::numeric, ${ingredients.stockQty}::numeric + ${String(change)}::numeric)`,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(ingredients.id, ingredientId), eq(ingredients.venueId, venue.id)))
+      }
+
+      await tx.delete(saleItems).where(eq(saleItems.saleId, saleId))
+      if (input.items.length > 0) {
+        await tx.insert(saleItems).values(input.items.map(item => ({
+          saleId,
+          dishId:    item.dishId,
+          qty:       item.qty,
+          unitPrice: item.unitPrice,
+          unitCost:  item.unitCost,
+        })))
+      }
+    }
+
+    await tx.update(sales).set({
+      channel: input.channel,
+      total:   input.total,
+      note:    input.note.trim() || null,
+      isPaid:  input.isPaid ?? sale.isPaid,
+    }).where(eq(sales.id, saleId))
+
+    await tx.insert(auditLogs).values({
+      venueId:   venue.id,
+      userId:    dbUser.id,
+      action:    'sale.updated',
+      tableName: 'sales',
+      recordId:  saleId,
+      oldData:   { channel: sale.channel, total: sale.total, note: sale.note, isPaid: sale.isPaid, lines: oldItems.length },
+      newData:   { channel: input.channel, total: input.total, note: input.note.trim() || null, isPaid: input.isPaid ?? sale.isPaid, lines: input.keepItems ? oldItems.length : input.items.length },
+    })
+    return {}
+  })
+
+  revalidatePath('/sales')
+  revalidatePath('/inventory')
+  revalidatePath('/dashboard')
+  return result
 }
 
 export async function getSaleItems(saleId: string) {

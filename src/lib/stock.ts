@@ -35,3 +35,19 @@ export async function ingredientUsage(
   }
   return usage
 }
+
+/**
+ * How each ingredient's stock should move when a sale's lines change: what
+ * the old lines used goes back, what the new lines use comes out. Positive
+ * means stock goes up. Ingredients with no net change are left out.
+ */
+export function netStockChange(
+  restore: Map<string, number>,
+  deduct: Map<string, number>,
+): Map<string, number> {
+  const net = new Map<string, number>()
+  for (const [id, amt] of restore) net.set(id, (net.get(id) ?? 0) + amt)
+  for (const [id, amt] of deduct)  net.set(id, (net.get(id) ?? 0) - amt)
+  for (const [id, change] of net) if (Math.abs(change) < 1e-9) net.delete(id)
+  return net
+}
