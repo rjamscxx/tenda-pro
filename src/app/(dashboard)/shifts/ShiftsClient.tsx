@@ -367,7 +367,7 @@ export default function ShiftsClient({
                           </td>
                           <td className="py-2 pr-2 text-ink-3 tabular">{s.date.slice(5)}</td>
                           <td className="py-2 pr-2">
-                            <span className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-md border ${toneClasses(st.tone)}`}>{SHIFT_TYPES[s.type].label}</span>
+                            <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border ${toneClasses(st.tone)}`}>{SHIFT_TYPES[s.type].label}</span>
                           </td>
                           <td className="py-2 pr-2 text-right tabular text-ink-3">{s.hours + s.otHours - s.lateHours}h</td>
                           <td className="py-2 pr-2 text-right tabular text-ink">{formatCurrency(s.grossPay)}</td>

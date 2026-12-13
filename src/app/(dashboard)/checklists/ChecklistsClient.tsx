@@ -41,8 +41,8 @@ export default function ChecklistsClient({ initial }: { initial: InitialState })
     <div className="flex flex-col h-full">
       <header className="px-4 sm:px-6 py-4 border-b border-hair flex items-center gap-3 flex-wrap">
         <div className="flex-1 min-w-[200px]">
-          <h1 className="text-[15px] font-semibold text-ink tracking-tight">Checklists</h1>
-          <p className="text-[11px] text-ink-4">
+          <h1 className="text-xl font-semibold text-ink tracking-tight">Checklists</h1>
+          <p className="text-sm text-ink-4 mt-0.5">
             {new Date(`${initial.today}T00:00:00+08:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
           </p>
         </div>

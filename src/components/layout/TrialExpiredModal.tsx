@@ -95,7 +95,7 @@ export default function TrialExpiredModal({ trialExpired, userEmail, userFullNam
 
   return (
     <>
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+    <div className="scrim fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
       <div className="glass rounded-2xl w-full max-w-lg my-auto p-8 space-y-6 shadow-2xl border border-hair">
 
         {/* ── Screen 1: Choose plan ── */}

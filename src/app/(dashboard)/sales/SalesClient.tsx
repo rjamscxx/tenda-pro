@@ -150,7 +150,7 @@ function OnlineOrderCard({
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold text-ink">{order.customerName ?? 'Customer'}</span>
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium ${CHANNEL_BADGE[order.channel] ?? 'bg-surface-3 text-ink-3'}`}>
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${CHANNEL_BADGE[order.channel] ?? 'bg-surface-3 text-ink-3'}`}>
               {CHANNELS.find(c => c.value === order.channel)?.label ?? order.channel}
             </span>
           </div>
@@ -446,10 +446,10 @@ export default function SalesClient({
           <button
             key={p.value}
             onClick={() => { setPeriod(p.value); try { localStorage.setItem('tenda-sales-period', p.value) } catch {} }}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors active:scale-[0.97] ${
+            className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors active:scale-[0.97] ${
               period === p.value
-                ? 'bg-accent text-canvas'
-                : 'bg-surface-2 text-ink-3 hover:bg-surface-3 hover:text-ink-2'
+                ? 'bg-ink border-ink text-canvas shadow-sm'
+                : 'bg-surface border-hair text-ink-3 hover:text-ink hover:border-ink-4/50'
             }`}
           >
             {p.label}
@@ -458,10 +458,10 @@ export default function SalesClient({
         <span className="w-px h-4 bg-hair mx-0.5 shrink-0" />
         <button
           onClick={() => setChanFilter('all')}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors active:scale-[0.97] ${
+          className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors active:scale-[0.97] ${
             chanFilter === 'all'
-              ? 'bg-accent text-canvas'
-              : 'bg-surface-2 text-ink-3 hover:bg-surface-3 hover:text-ink-2'
+              ? 'bg-ink border-ink text-canvas shadow-sm'
+              : 'bg-surface border-hair text-ink-3 hover:text-ink hover:border-ink-4/50'
           }`}
         >
           All channels
@@ -470,10 +470,10 @@ export default function SalesClient({
           <button
             key={c.value}
             onClick={() => setChanFilter(c.value)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors active:scale-[0.97] ${
+            className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors active:scale-[0.97] ${
               chanFilter === c.value
-                ? 'bg-accent text-canvas'
-                : 'bg-surface-2 text-ink-3 hover:bg-surface-3 hover:text-ink-2'
+                ? 'bg-ink border-ink text-canvas shadow-sm'
+                : 'bg-surface border-hair text-ink-3 hover:text-ink hover:border-ink-4/50'
             }`}
           >
             {c.label}
@@ -484,10 +484,10 @@ export default function SalesClient({
           <button
             key={pf}
             onClick={() => setPaidFilter(pf)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors active:scale-[0.97] ${
+            className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors active:scale-[0.97] ${
               paidFilter === pf
-                ? (pf === 'unpaid' ? 'bg-warn text-canvas' : 'bg-accent text-canvas')
-                : 'bg-surface-2 text-ink-3 hover:bg-surface-3 hover:text-ink-2'
+                ? (pf === 'unpaid' ? 'bg-warn border-warn text-canvas shadow-sm' : 'bg-ink border-ink text-canvas shadow-sm')
+                : 'bg-surface border-hair text-ink-3 hover:text-ink hover:border-ink-4/50'
             }`}
           >
             {pf === 'all' ? 'All payment' : pf[0].toUpperCase() + pf.slice(1)}
@@ -548,7 +548,7 @@ export default function SalesClient({
                       })}
                     </span>
                     {sale.customerName && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-accent/10 text-accent border border-accent/20">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accent/10 text-accent border border-accent/20">
                         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
                           <circle cx="5" cy="3.2" r="1.8" stroke="currentColor" strokeWidth="1.2"/>
                           <path d="M1.5 9c.5-1.6 2-2.5 3.5-2.5S8 7.4 8.5 9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
@@ -556,7 +556,7 @@ export default function SalesClient({
                         {sale.customerName}
                       </span>
                     )}
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${CHANNEL_BADGE[sale.channel] ?? 'bg-surface-3 text-ink-3'}`}>
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${CHANNEL_BADGE[sale.channel] ?? 'bg-surface-3 text-ink-3'}`}>
                       {CHANNELS.find(c => c.value === sale.channel)?.label ?? sale.channel}
                     </span>
 

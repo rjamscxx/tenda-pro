@@ -199,8 +199,8 @@ export default function SuppliersClient({
             </svg>
           </div>
           <div>
-            <h1 className="font-semibold text-ink text-base">Suppliers</h1>
-            <p className="text-xs text-ink-4 mt-0.5">{suppliers.length} supplier{suppliers.length !== 1 ? 's' : ''}</p>
+            <h1 className="text-xl font-semibold text-ink tracking-tight">Suppliers</h1>
+            <p className="text-sm text-ink-4 mt-0.5">{suppliers.length} supplier{suppliers.length !== 1 ? 's' : ''}</p>
           </div>
         </div>
         <button

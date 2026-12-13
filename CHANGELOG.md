@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deliveries now show in the Inventory movement history alongside manual adjustments.
 
 ### Changed
+- App design system v2: every button shares one 12px corner, fields match it, and keyboard focus shows a soft accent halo. Light themes get white fields, white secondary buttons and calmer, warmer shadows.
+- Status chips (sales channel, stock level, shift state, categories) are now true pills, and the filter rows on Sales and Expenses are rounded chips with a dark active state. The Reports leaderboard toggle is a proper segmented control.
+- On light themes the active sidebar item is a white key with a hairline instead of a tinted bar, the sidebar edge is a plain hairline, and modal backdrops are a soft veil instead of near-black.
+- Checklists and Suppliers headers now match the other pages.
 - Landing page redesigned on a light brand theme (Tenda Light): warm white canvas, orange gradient accents, calmer static backdrop, white cards with soft shadows, a dark closing call to action.
 - Theme showcase now previews the picked theme inside one dashboard card instead of recolouring the whole page, with real theme names.
 - Screenshot frames and the lightbox show the address that serves the app instead of tenda.ph.

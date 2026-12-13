@@ -1082,7 +1082,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
 
       {/* ── Contact form modal ───────────────────────────────────────── */}
       {contactForm && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+        <div className="scrim fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
           <div className="glass rounded-2xl w-full max-w-md p-8 space-y-6 shadow-2xl border border-hair">
             {!contactSent ? (
               <>
@@ -1359,7 +1359,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="scrim absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={() => { if (!isDeleting) setShowDeleteModal(false) }}
           />
           <div className="relative z-10 w-full max-w-md bg-surface border border-hair rounded-2xl p-6 space-y-5 shadow-2xl">
