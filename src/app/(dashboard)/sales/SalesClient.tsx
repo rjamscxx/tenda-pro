@@ -49,6 +49,7 @@ interface Sale {
   total:        number
   note:         string | null
   customerName: string | null
+  soldBy:       string | null
   soldAt:       Date | string
   isPaid:       boolean
   isOnline:     boolean
@@ -643,6 +644,9 @@ export default function SalesClient({
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${CHANNEL_BADGE[sale.channel] ?? 'bg-surface-3 text-ink-3'}`}>
                       {CHANNELS.find(c => c.value === sale.channel)?.label ?? sale.channel}
                     </span>
+                    {sale.soldBy && (
+                      <span className="text-xs text-ink-4">by {sale.soldBy}</span>
+                    )}
 
                     {/* Paid/Unpaid status — toggle on click. Unpaid rows also
                         get a dedicated "Mark paid" CTA next to it for speed. */}

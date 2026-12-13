@@ -45,6 +45,7 @@ interface Expense {
   expensedAt: string
   isRecurring: boolean
   recurrenceDay: number | null
+  loggedBy: string | null
 }
 
 const EMPTY_FORM = {
@@ -83,7 +84,7 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
   const [loading, setLoading]     = useState(false)
   const [error, setError]         = useState('')
   const [form, setForm]           = useState(EMPTY_FORM)
-  const [period, setPeriod]       = useState<Period>('all')
+  const [period, setPeriod]       = useState<Period>('month')
   const [catFilter, setCatFilter] = useState<string>('all')
   const [search, setSearch]       = useState('')
 
@@ -356,7 +357,10 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
                     )}
                   </td>
                   <td className="px-6 py-3.5 text-right tabular font-medium text-ink">{formatCurrency(exp.amount)}</td>
-                  <td className="px-6 py-3.5 text-ink-3 max-w-xs truncate text-sm">{exp.note ?? <span className="text-ink-4">—</span>}</td>
+                  <td className="px-6 py-3.5 text-ink-3 max-w-xs truncate text-sm">
+                    {exp.note ?? <span className="text-ink-4">—</span>}
+                    {exp.loggedBy && <span className="ml-2 text-xs text-ink-4">by {exp.loggedBy}</span>}
+                  </td>
                   <td className="px-3 py-3.5">
                     <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
                       {isOwner && (

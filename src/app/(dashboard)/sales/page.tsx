@@ -4,6 +4,7 @@ import { sales, dishes, saleItems } from '@/lib/db/schema'
 import { eq, desc, and, asc, inArray, gte, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { zonedParts, zonedMidnight } from '@/lib/tz'
+import { teamNames } from '@/lib/queries/team'
 import SalesClient from './SalesClient'
 
 export const metadata = { title: 'Sales — Tenda Pro' }
@@ -13,8 +14,8 @@ type Period = typeof PERIOD_VALUES[number]
 
 // The list shows this many sales at first and grows by the same step, so a
 // venue with years of history never sends every sale to the browser at once.
-const PAGE_SIZE = 200
-const MAX_ROWS  = 5000
+const PAGE_SIZE = 50
+const MAX_ROWS  = 2000
 
 export default async function SalesPage({
   searchParams,
@@ -44,7 +45,7 @@ export default async function SalesPage({
     ? and(eq(sales.venueId, venue.id), gte(sales.soldAt, since))
     : eq(sales.venueId, venue.id)
 
-  const [salesRowsPlusOne, dishRows, pendingRows, periodTotals, openTabs, anySale] = await Promise.all([
+  const [salesRowsPlusOne, dishRows, pendingRows, periodTotals, openTabs, anySale, names] = await Promise.all([
     db.select().from(sales).where(inPeriod).orderBy(desc(sales.soldAt)).limit(show + 1),
     db.query.dishes.findMany({
       where: and(eq(dishes.venueId, venue.id), eq(dishes.isActive, true)),
@@ -71,6 +72,8 @@ export default async function SalesPage({
     }).from(sales).where(and(eq(sales.venueId, venue.id), eq(sales.isPaid, false), eq(sales.isOnline, false))),
     // Whether the venue has ever logged a sale, for the first-run empty state.
     db.select({ id: sales.id }).from(sales).where(eq(sales.venueId, venue.id)).limit(1),
+    // Who rang up each sale, shown only when more than one person uses the account.
+    teamNames(dbUser.accountId),
   ])
   const hasMore   = salesRowsPlusOne.length > show
   const salesRows = hasMore ? salesRowsPlusOne.slice(0, show) : salesRowsPlusOne
@@ -141,6 +144,7 @@ export default async function SalesPage({
       total:        s.total,
       note:         s.note,
       customerName: s.customerName,
+      soldBy:       s.userId ? names.get(s.userId) ?? null : null,
       soldAt:       s.soldAt,
       isPaid:       s.isPaid,
       isOnline:     s.isOnline,
