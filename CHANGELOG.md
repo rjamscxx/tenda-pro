@@ -15,15 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sample business now includes payment methods for every paid sale and a week of drawer counts.
 - Payment methods and drawer counts need `npm run db:apply-manual` once for the new sale_payments and day_closes tables (0015). Until then the app works as before and these simply aren't saved.
 - POS cash received: tap Exact or a likely bill (₱350, ₱400, ₱500, ₱1,000 and so on) or type an amount, and the checkout shows the change or how much is short. The receipt prints Cash and Change.
+- Split payments: on the POS, pick "Split" to take one sale in up to four methods (for example ₱300 cash and the rest by GCash). The receipt, the Sales list, the money-in totals and the export show each part. Editing a split sale's amount keeps the split and moves the difference onto the last part.
+- Receipt numbers: every sale, including online orders and unpaid tabs, gets the next number in an unbroken series (000000001, 000000002 and so on), shown on the receipt, in the Sales list and in the export. Deleting a sale voids its number instead of freeing it, so the series never has a gap.
+- Receipt details in Settings (owner only): registered name, TIN, business address, BIR permit (PTU) number and a footer line, all printed on the receipt. Without a PTU number the slip is titled "Receipt" and says it is not an official sales invoice.
+- Z-reading (owner only): a printable end-of-day report from Close Day with the first and last receipt number, gross sales, voids, net sales, VAT, sales by channel, money in by method, unpaid tabs, the drawer count and the running grand total. Pick any past day from the date box.
+- The sample business now has receipt numbers for every sale and sample receipt details.
+- Receipt numbers, voids and receipt details need `npm run db:apply-manual` once for the new tables (0016; the same run also covers 0014 and 0015). Until then sales save as before, just without a number.
 - The sidebar shows how many ingredients are at or below their low-stock level next to Inventory.
 
 ### Changed
+- The receipt no longer prints "Official Receipt" with a made-up number. A slip from an app without a BIR permit can't be an official receipt, so the title now follows the PTU number in Settings.
 - The AI chat bubble no longer shows on the POS and kitchen screens, where it sat on the Charge button.
 - Dishes switched off the menu show "Off menu" and fade in the list instead of saying "Available". The sold-out pill reads "Sold out today" and Available is green.
 - On a phone, the POS header drops the business name and clock so search fits, and the top Today bar stays on one line.
 - The Menu QR button moves into the page header on both tabs, away from the AI chat bubble.
 - Labor % on the dashboard now counts wages from this month's shifts that no payroll run covers yet, and says how much is not yet on payroll.
 - The Employees status pill fits its text, and Settings sits in the middle of the page.
+
+### Fixed
+- Two people confirming the same online order at once could record its payment twice. The order is now locked while it is confirmed.
 
 ### Security
 - Deleting the account also removes the staff sign-ins on it, so a former staff member can't sign in to an empty account.

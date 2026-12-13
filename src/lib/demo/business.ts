@@ -502,6 +502,25 @@ export function buildDemoBusiness(opts: BuildOptions) {
     })
   }
 
+  // Every sale gets the next receipt number, in the order it was rung up, the
+  // way the till hands them out. No BIR permit number in the sample profile,
+  // so its receipts say they aren't official sales invoices.
+  const receiptOrder = [...sales].sort((a, b) => a.soldAt.getTime() - b.soldAt.getTime())
+  const saleReceipts = receiptOrder.map((s, i) => ({
+    id: uuid(), venueId, saleId: s.id, number: i + 1, issuedAt: s.soldAt,
+    voidedAt: null as Date | null, voidedTotal: null as number | null, voidedBy: null as string | null,
+  }))
+  const receiptCounter = { venueId, lastNumber: saleReceipts.length, updatedAt: now }
+  const businessProfile = {
+    venueId,
+    registeredName: 'Kusina ni Aling Nena',
+    tin: '000-000-000-00000',
+    address: '12 Mabini St., Brgy. San Roque, Quezon City',
+    ptuNumber: null as string | null,
+    receiptFooter: 'Salamat po! Balik kayo.',
+    updatedAt: now,
+  }
+
   return {
     venueSettings: {
       monthlyRevenueGoal: cents(350000),
@@ -509,6 +528,7 @@ export function buildDemoBusiness(opts: BuildOptions) {
       foodCostTarget: 35,
     },
     suppliers, ingredients, dishes, recipeItems, sales, saleItems, salePayments, dayCloses,
+    saleReceipts, receiptCounter, businessProfile,
     employees, shifts, payrollRuns, payrollItems, expenses, wasteLogs,
     checklistTemplates, checklistItems, checklistRuns, checklistRunItems,
   }

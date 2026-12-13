@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { and, asc, eq, gte, lt, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { sales, saleItems, dishes, expenses, salePayments, dayCloses, users } from '@/lib/db/schema'
+import { sales, saleItems, dishes, expenses, salePayments, dayCloses, users, saleReceipts } from '@/lib/db/schema'
+import { formatReceiptNo } from '@/lib/receipts'
 import { requireVenue } from '@/lib/queries/auth'
 import { canSeeFinancials } from '@/lib/permissions'
 import { isMissingTable } from '@/lib/queries/payments'
@@ -52,7 +53,7 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
 
   // Items and payment methods are read by the same date range with a join,
   // not by a long list of ids.
-  const [items, methods, people] = await Promise.all([
+  const [items, methods, people, receipts] = await Promise.all([
     db.select({ saleId: saleItems.saleId, qty: saleItems.qty, name: dishes.name })
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
@@ -60,7 +61,7 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
       .where(and(eq(sales.venueId, venue.id), gte(sales.soldAt, r.start), lt(sales.soldAt, r.end))),
     (async () => {
       try {
-        return await db.select({ saleId: salePayments.saleId, method: salePayments.method })
+        return await db.select({ saleId: salePayments.saleId, method: salePayments.method, amount: salePayments.amount })
           .from(salePayments)
           .innerJoin(sales, eq(sales.id, salePayments.saleId))
           .where(and(eq(sales.venueId, venue.id), gte(sales.soldAt, r.start), lt(sales.soldAt, r.end)))
@@ -71,7 +72,19 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
       }
     })(),
     db.select({ id: users.id, fullName: users.fullName, email: users.email }).from(users).where(eq(users.accountId, accountId)),
+    (async () => {
+      try {
+        return await db.select({ saleId: saleReceipts.saleId, number: saleReceipts.number })
+          .from(saleReceipts)
+          .innerJoin(sales, eq(sales.id, saleReceipts.saleId))
+          .where(and(eq(sales.venueId, venue.id), gte(sales.soldAt, r.start), lt(sales.soldAt, r.end)))
+      } catch (e) {
+        if (isMissingTable(e)) return []
+        throw e
+      }
+    })(),
   ])
+  const receiptBy = new Map(receipts.map(x => [x.saleId, x.number]))
 
   const itemsBy = new Map<string, string[]>()
   for (const i of items) {
@@ -79,27 +92,32 @@ async function salesCsv(venue: Venue, accountId: string, r: ExportRange): Promis
     list.push(`${i.qty}× ${i.name ?? 'Deleted item'}`)
     itemsBy.set(i.saleId, list)
   }
-  const methodBy = new Map<string, string[]>()
+  // One method prints as its name; a split bill prints each part with its amount.
+  const partsBy = new Map<string, { label: string; amount: number }[]>()
   for (const m of methods) {
-    const list = methodBy.get(m.saleId) ?? []
-    const label = PAYMENT_LABEL[m.method as PaymentMethod] ?? 'Other'
-    if (!list.includes(label)) list.push(label)
-    methodBy.set(m.saleId, list)
+    const list = partsBy.get(m.saleId) ?? []
+    list.push({ label: PAYMENT_LABEL[m.method as PaymentMethod] ?? 'Other', amount: m.amount })
+    partsBy.set(m.saleId, list)
+  }
+  const paidBy = (saleId: string) => {
+    const parts = partsBy.get(saleId) ?? []
+    return parts.length > 1 ? parts.map(p => `${p.label} ${pesos(p.amount).toFixed(2)}`).join(' + ') : parts[0]?.label ?? ''
   }
   const names = new Map(people.map(p => [p.id, firstName(p.fullName, p.email)]))
 
-  const header = ['Date', 'Time', 'Receipt', 'Channel', 'Online', 'Customer', 'Items', 'Total (PHP)', 'Paid', 'Paid by', 'GCash ref', 'Rung up by', 'Note']
+  const header = ['Date', 'Time', 'Receipt no.', 'Channel', 'Online', 'Customer', 'Items', 'Total (PHP)', 'Paid', 'Paid by', 'GCash ref', 'Rung up by', 'Note']
   const body: CsvCell[][] = rows.map(s => [
     localDay(s.soldAt, tz),
     s.soldAt.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }),
-    s.id.slice(0, 8).toUpperCase(),
+    // Sales from before receipt numbering show their short id instead.
+    receiptBy.has(s.id) ? formatReceiptNo(receiptBy.get(s.id)) : `ID ${s.id.slice(0, 8).toUpperCase()}`,
     CHANNEL[s.channel] ?? s.channel,
     s.isOnline,
     s.customerName ?? '',
     (itemsBy.get(s.id) ?? []).join('; '),
     pesos(s.total),
     s.isPaid,
-    s.isPaid ? (methodBy.get(s.id) ?? []).join(' + ') : '',
+    s.isPaid ? paidBy(s.id) : '',
     s.paymentRef ?? '',
     s.userId ? names.get(s.userId) ?? '' : '',
     s.note ?? '',

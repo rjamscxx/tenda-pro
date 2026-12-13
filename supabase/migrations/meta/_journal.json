@@ -57,6 +57,13 @@
       "when": 1797172986083,
       "tag": "0007_payments_and_day_closes",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797174536077,
+      "tag": "0008_receipts_and_business_profile",
+      "breakpoints": true
     }
   ]
 }

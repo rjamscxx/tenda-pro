@@ -120,6 +120,12 @@ export default function CloseDayClient({
           >
             Print
           </button>
+          <Link
+            href="/close-day/z-reading"
+            className="px-3 py-2 rounded-lg bg-surface-2 border border-hair text-ink-3 hover:text-ink hover:bg-surface-3 text-xs font-medium transition-colors active:scale-[0.97]"
+          >
+            Z-reading
+          </Link>
           <button
             onClick={handleEmail}
             disabled={sending}
@@ -308,6 +314,13 @@ export default function CloseDayClient({
                     <span className={`tabular font-semibold w-24 text-right ${balanced ? 'text-success' : c.difference > 0 ? 'text-warn' : 'text-danger'}`}>
                       {balanced ? 'Balanced' : `${c.difference > 0 ? '+' : '−'}${formatCurrency(Math.abs(c.difference))}`}
                     </span>
+                    <Link
+                      href={`/close-day/z-reading?date=${c.date}`}
+                      className="shrink-0 text-xs font-medium text-ink-4 hover:text-accent transition-colors"
+                      aria-label={`Z-reading for ${c.date}`}
+                    >
+                      Z-reading
+                    </Link>
                   </li>
                 )
               })}

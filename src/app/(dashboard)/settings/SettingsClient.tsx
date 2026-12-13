@@ -480,9 +480,11 @@ interface Props {
   subscribedAccounts?: SubscribedAccount[]
   /** Staff only see their own profile, appearance and install. */
   isOwner?: boolean
+  /** Owner's receipt details card, shown after Online Ordering. */
+  receiptDetails?: React.ReactNode
 }
 
-export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, canStartTrial, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts, isOwner = true }: Props) {
+export default function SettingsClient({ initialTheme, plan, planExpiresAt, trialStartedAt, canStartTrial, venue, profile, recentActivity, isAdmin, subscriptionRequests, subscribedAccounts, isOwner = true, receiptDetails }: Props) {
   const router = useRouter()
   const toast = useToast()
   const [active, setActive] = useState(initialTheme)
@@ -895,6 +897,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
       </section>
 
       <QRModal open={qrOpen} onClose={() => setQrOpen(false)} venueId={venue.id} venueName={venue.name} />
+      {receiptDetails}
       </>)}
 
       {/* ── Account ──────────────────────────────────────────────────── */}

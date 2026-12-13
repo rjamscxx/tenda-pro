@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
 import ExportMenu from '@/components/ui/ExportMenu'
 import { useIsOwner } from '@/components/ui/Role'
+import { formatReceiptNo } from '@/lib/receipts'
 import { PAYMENT_LABEL, type PaymentMethod } from '@/lib/payments'
 
 // The methods a cashier picks from. "Other" stays for records that came in
@@ -60,6 +61,8 @@ interface Sale {
   isPaid:       boolean
   isOnline:     boolean
   paymentMethod: PaymentMethod | null
+  paidWith:     PaymentMethod[]   // every method on the bill, in the order paid
+  receiptNo:    number | null
   items:        SaleItem[]
 }
 
@@ -632,6 +635,9 @@ export default function SalesClient({
                         hour: '2-digit', minute: '2-digit',
                       })}
                     </span>
+                    {sale.receiptNo && (
+                      <span className="font-mono text-[11px] text-ink-4 tabular" title="Receipt number">No. {formatReceiptNo(sale.receiptNo)}</span>
+                    )}
                     {sale.customerName && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accent/10 text-accent border border-accent/20">
                         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -662,7 +668,13 @@ export default function SalesClient({
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${paid ? 'bg-success' : 'bg-warn animate-pulse'}`} />
                       {paid ? 'Paid' : 'Unpaid'}
-                      {paid && method && <span className="font-medium opacity-80">· {PAYMENT_LABEL[method]}</span>}
+                      {paid && method && (
+                        <span className="font-medium opacity-80">
+                          · {!(sale.id in methodOverride) && sale.paidWith.length > 1
+                            ? sale.paidWith.map(m => PAYMENT_LABEL[m]).join(' + ')
+                            : PAYMENT_LABEL[method]}
+                        </span>
+                      )}
                     </button>
                     {!paid && payingId !== sale.id && (
                       <button
@@ -963,6 +975,13 @@ export default function SalesClient({
                   </button>
                 ))}
               </div>
+              {editing && editing.isPaid && editing.paidWith.length > 1 && (
+                <p className="text-[11px] text-ink-4">
+                  {payMethod === editing.paymentMethod
+                    ? `Paid with ${editing.paidWith.map(m => PAYMENT_LABEL[m]).join(' + ')}. The split stays as it is.`
+                    : `This replaces the ${editing.paidWith.map(m => PAYMENT_LABEL[m]).join(' + ')} split with ${PAYMENT_LABEL[payMethod]} for the whole bill.`}
+                </p>
+              )}
             </div>
           )}
 

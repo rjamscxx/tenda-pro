@@ -35,6 +35,12 @@ re-running on a partially-set-up DB is safe.
    `0007_payments_and_day_closes` creates the same tables with `IF NOT EXISTS`.
    The app keeps working before this runs; payment methods just aren't saved
    and Close Day asks for this update before it saves a count.
+6. `0016_receipts_and_business_profile.sql` — `receipt_counters` and
+   `sale_receipts` (receipt numbers in order with no gaps, and voids) and
+   `business_profiles` (registered name, TIN, address, PTU number for
+   receipts), with RLS. Drizzle's `0008_receipts_and_business_profile` creates
+   the same tables with `IF NOT EXISTS`. Before this runs, sales save without
+   a number and the Z-reading shows no receipt range.
 
 ## Fresh-install setup
 

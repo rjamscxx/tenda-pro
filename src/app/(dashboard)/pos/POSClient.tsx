@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { quickCashAmounts, changeDue, pesosToCents } from '@/lib/cash'
-import { PAYMENT_LABEL, type PaymentMethod } from '@/lib/payments'
+import { PAYMENT_LABEL, MAX_SPLIT, type PaymentMethod, type PaymentPart } from '@/lib/payments'
+import { formatReceiptNo, receiptTitle, type BusinessProfile } from '@/lib/receipts'
 import { useRouter } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
 import { logSale } from '../sales/actions'
@@ -35,7 +36,7 @@ interface OrderItem {
 }
 
 interface ReceiptData {
-  receiptNumber: string
+  receiptNo: number | null
   soldAt: Date
   channel: string
   items: OrderItem[]
@@ -49,25 +50,25 @@ interface ReceiptData {
   vatRegistered: boolean
   cashReceived: number | null
   change: number | null
-  paymentMethod: PaymentMethod
+  payments: PaymentPart[]
 }
+
+interface SplitRow { method: PaymentMethod; val: string }
 
 const POS_METHODS: PaymentMethod[] = ['cash', 'gcash', 'maya', 'card']
 
-function generateReceiptNum(): string {
-  const d = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).replace(/-/g, '')
-  const r = String(Math.floor(Math.random() * 9000) + 1000)
-  return `RCP-${d}-${r}`
-}
+const SPLIT_START: SplitRow[] = [{ method: 'cash', val: '' }, { method: 'gcash', val: '' }]
 
 export default function POSClient({
   dishes,
   venueName,
   vatRegistered,
+  profile,
 }: {
   dishes: DishOption[]
   venueName: string
   vatRegistered: boolean
+  profile: BusinessProfile | null
 }) {
   const toast = useToast()
   const router = useRouter()
@@ -89,6 +90,8 @@ export default function POSClient({
   const [customerName, setCustomerName] = useState('')
   const [cashVal, setCashVal] = useState('')
   const [payMethod, setPayMethod] = useState<PaymentMethod>('cash')
+  const [split, setSplit] = useState(false)
+  const [splitRows, setSplitRows] = useState<SplitRow[]>(SPLIT_START)
 
   const ALL_CATEGORIES = '__all__'
   const categories  = [...new Set(dishes.map(d => d.category))].sort()
@@ -113,6 +116,17 @@ export default function POSClient({
   const change        = Number.isNaN(cashReceived) ? null : changeDue(total, cashReceived)
   const cashShort     = !Number.isNaN(cashReceived) && change === null
 
+  // A split bill: every part but the last is typed, the last takes what's left.
+  const splitTyped    = splitRows.slice(0, -1).map(r => pesosToCents(r.val))
+  const splitLeft     = total - splitTyped.reduce((a, c) => a + (Number.isNaN(c) ? 0 : c), 0)
+  const splitError    = !split ? ''
+    : splitTyped.some(c => Number.isNaN(c) || c <= 0) ? 'Enter each amount.'
+    : splitLeft <= 0 ? 'The amounts cover the whole bill. Remove a part or lower one.'
+    : ''
+  const splitParts: PaymentPart[] = split && !splitError
+    ? splitRows.map((r, i) => ({ method: r.method, amount: i < splitRows.length - 1 ? splitTyped[i] : splitLeft }))
+    : []
+
   function addItem(dish: DishOption) {
     setOrder(prev => {
       const ex = prev.find(i => i.dishId === dish.id)
@@ -132,7 +146,7 @@ export default function POSClient({
     setError(''); setCategory(categories[0] ?? '')
     setDiscountType('%'); setDiscountVal('')
     setServiceChargeVal(''); setTableNum(''); setCustomerName(''); setCashVal('')
-    setPayMethod('cash')
+    setPayMethod('cash'); setSplit(false); setSplitRows(SPLIT_START)
   }
 
   async function handleToggleSoldOut(dishId: string) {
@@ -142,8 +156,9 @@ export default function POSClient({
 
   async function handleCharge() {
     if (order.length === 0) { setError('Add at least one item.'); return }
+    if (split && splitError) { setError(splitError); return }
     setLoading(true); setError('')
-    let result: { error?: string } | undefined
+    let result: { error?: string; receiptNo?: number | null } | undefined
     try {
       result = await logSale({
         channel: channel as 'dine_in' | 'takeout' | 'delivery' | 'other',
@@ -155,7 +170,8 @@ export default function POSClient({
         // because those usually arrive via aggregator apps that confirm prep
         // elsewhere. Owner can still bump them from the Sales page later.
         sendToKitchen: channel === 'dine_in' || channel === 'takeout',
-        paymentMethod: payMethod,
+        paymentMethod: split ? splitParts[0]?.method : payMethod,
+        payments: split ? splitParts : undefined,
       })
     } catch {
       setError('Sale couldn\'t save — check your connection and try again.')
@@ -164,7 +180,7 @@ export default function POSClient({
     }
     if (result?.error) { setError(result.error); setLoading(false); return }
     const receiptData: ReceiptData = {
-      receiptNumber: generateReceiptNum(),
+      receiptNo:     result?.receiptNo ?? null,
       soldAt:        new Date(),
       channel,
       items:         [...order],
@@ -176,9 +192,9 @@ export default function POSClient({
       tableNum:      tableNum.trim(),
       customerName:  customerName.trim(),
       vatRegistered,
-      cashReceived:  change !== null ? cashReceived : null,
-      change,
-      paymentMethod: payMethod,
+      cashReceived:  !split && change !== null ? cashReceived : null,
+      change:        split ? null : change,
+      payments:      split ? splitParts : [{ method: payMethod, amount: total }],
     }
     toast('Sale logged')
     setLoading(false)
@@ -606,27 +622,97 @@ export default function POSClient({
             {/* How the customer pays. Saved with the sale for the day's totals and the drawer count. */}
             <div>
               <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Paid by</p>
-              <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface-2 border border-hair">
+              <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-2 border border-hair">
                 {POS_METHODS.map(m => {
-                  const on = payMethod === m
+                  const on = !split && payMethod === m
                   return (
                     <button
                       key={m}
                       type="button"
                       role="radio"
                       aria-checked={on}
-                      onClick={() => { setPayMethod(m); if (m !== 'cash') setCashVal('') }}
+                      onClick={() => { setSplit(false); setPayMethod(m); if (m !== 'cash') setCashVal('') }}
                       className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${on ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
                     >
                       {PAYMENT_LABEL[m]}
                     </button>
                   )
                 })}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={split}
+                  onClick={() => { setSplit(true); setCashVal('') }}
+                  title="Part cash, part GCash, or any mix"
+                  className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${split ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                >
+                  Split
+                </button>
               </div>
             </div>
 
+            {/* Split bill: type every part but the last; the last takes what's left. */}
+            {split && total > 0 && (
+              <div className="space-y-1.5">
+                {splitRows.map((row, i) => {
+                  const last = i === splitRows.length - 1
+                  return (
+                    <div key={i} className="flex items-center gap-1.5">
+                      <select
+                        value={row.method}
+                        onChange={e => setSplitRows(rows => rows.map((r, j) => j === i ? { ...r, method: e.target.value as PaymentMethod } : r))}
+                        aria-label={`Part ${i + 1} paid by`}
+                        className="w-[5.5rem] shrink-0 px-2 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs font-medium text-ink focus:outline-none focus:border-accent"
+                      >
+                        {POS_METHODS.map(m => <option key={m} value={m}>{PAYMENT_LABEL[m]}</option>)}
+                      </select>
+                      {last ? (
+                        <div className={`flex-1 px-2.5 py-1.5 rounded-lg border border-dashed text-xs tabular ${splitLeft > 0 ? 'border-hair text-ink-2' : 'border-danger/40 text-danger'}`}>
+                          {splitLeft > 0 ? `${formatCurrency(splitLeft)} (the rest)` : 'Nothing left'}
+                        </div>
+                      ) : (
+                        <div className="relative flex-1">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-ink-4">₱</span>
+                          <input
+                            inputMode="decimal"
+                            value={row.val}
+                            onChange={e => setSplitRows(rows => rows.map((r, j) => j === i ? { ...r, val: e.target.value } : r))}
+                            placeholder="Amount"
+                            aria-label={`Part ${i + 1} amount in pesos`}
+                            className="w-full pl-6 pr-2 py-1.5 rounded-lg bg-surface-2 border border-hair text-xs text-ink tabular placeholder:text-ink-4 focus:outline-none focus:border-accent transition-colors"
+                          />
+                        </div>
+                      )}
+                      {splitRows.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setSplitRows(rows => rows.filter((_, j) => j !== i))}
+                          aria-label={`Remove part ${i + 1}`}
+                          className="w-6 h-6 shrink-0 rounded-md text-ink-4 hover:text-danger hover:bg-danger/10 flex items-center justify-center transition-colors"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+                {splitRows.length < MAX_SPLIT && (
+                  <button
+                    type="button"
+                    onClick={() => setSplitRows(rows => [...rows.slice(0, -1), { method: 'card', val: '' }, rows[rows.length - 1]])}
+                    className="text-[11px] font-medium text-ink-3 hover:text-accent transition-colors"
+                  >
+                    + Add another method
+                  </button>
+                )}
+                {splitError && splitTyped.every(c => !Number.isNaN(c)) && (
+                  <p className="text-[11px] text-danger">{splitError}</p>
+                )}
+              </div>
+            )}
+
             {/* Cash received: optional. Tap a likely amount or type it to see the change. */}
-            {total > 0 && payMethod === 'cash' && (
+            {total > 0 && !split && payMethod === 'cash' && (
               <div>
                 <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Cash received</p>
                 <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
@@ -725,7 +811,16 @@ export default function POSClient({
               {/* Header */}
               <div className="px-5 pt-5 pb-4 text-center" style={{ borderBottom: '1px dashed #d1d5db' }}>
                 <p className="text-lg font-bold tracking-tight" style={{ color: '#111' }}>{venueName}</p>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] mt-0.5" style={{ color: '#6b7280' }}>Official Receipt</p>
+                {profile?.registeredName && profile.registeredName.trim() !== venueName.trim() && (
+                  <p className="text-[11px] font-medium" style={{ color: '#374151' }}>{profile.registeredName}</p>
+                )}
+                {profile?.address && <p className="text-[10px] leading-snug mt-0.5" style={{ color: '#6b7280' }}>{profile.address}</p>}
+                {profile?.tin && (
+                  <p className="text-[10px] tabular mt-0.5" style={{ color: '#6b7280' }}>
+                    {vatRegistered ? 'VAT Reg TIN' : 'Non-VAT Reg TIN'} {profile.tin}
+                  </p>
+                )}
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] mt-1.5" style={{ color: '#6b7280' }}>{receiptTitle(profile).title}</p>
               </div>
 
               {/* Order-for chip */}
@@ -739,7 +834,9 @@ export default function POSClient({
               {/* Meta row */}
               <div className="px-5 pt-4 pb-3 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold" style={{ color: '#374151' }}>{receipt.receiptNumber}</span>
+                  <span className="font-mono font-bold" style={{ color: '#374151' }}>
+                    {receipt.receiptNo ? `No. ${formatReceiptNo(receipt.receiptNo)}` : ''}
+                  </span>
                   <span className="tabular" style={{ color: '#6b7280' }}>
                     {receipt.soldAt.toLocaleString('en-PH', {
                       timeZone: 'Asia/Manila', month: 'short', day: 'numeric',
@@ -843,11 +940,20 @@ export default function POSClient({
                 </div>
               )}
 
-              {receipt.paymentMethod !== 'cash' && (
+              {receipt.payments.length > 1 ? (
+                <div className="px-5 pb-3 space-y-1">
+                  {receipt.payments.map(p => (
+                    <div key={p.method} className="flex items-baseline justify-between text-sm">
+                      <span style={{ color: '#6b7280' }}>{PAYMENT_LABEL[p.method]}</span>
+                      <span className="tabular" style={{ color: '#374151' }}>{formatCurrency(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : receipt.payments[0] && receipt.payments[0].method !== 'cash' && (
                 <div className="px-5 pb-3">
                   <div className="flex items-baseline justify-between text-sm">
                     <span style={{ color: '#6b7280' }}>Paid by</span>
-                    <span style={{ color: '#374151' }}>{PAYMENT_LABEL[receipt.paymentMethod]}</span>
+                    <span style={{ color: '#374151' }}>{PAYMENT_LABEL[receipt.payments[0].method]}</span>
                   </div>
                 </div>
               )}
@@ -866,9 +972,18 @@ export default function POSClient({
 
               {/* Footer */}
               <div className="px-5 pb-5 pt-3 text-center" style={{ borderTop: '1px dashed #d1d5db' }}>
-                <p className="text-[10px] font-semibold" style={{ color: '#9ca3af' }}>Thank you for your order!</p>
+                {/* The owner's own footer line replaces the default thanks. */}
+                <p className="text-[10px] font-semibold whitespace-pre-line" style={{ color: '#9ca3af' }}>
+                  {profile?.receiptFooter || 'Thank you for your order!'}
+                </p>
                 {receipt.vatRegistered && (
-                  <p className="text-[9px] mt-0.5" style={{ color: '#d1d5db' }}>VAT Registered · Prices are VAT-inclusive</p>
+                  <p className="text-[9px] mt-0.5" style={{ color: '#9ca3af' }}>Prices are VAT-inclusive</p>
+                )}
+                {profile?.ptuNumber?.trim() && (
+                  <p className="text-[9px] mt-0.5 tabular" style={{ color: '#9ca3af' }}>PTU No. {profile.ptuNumber}</p>
+                )}
+                {receiptTitle(profile).notInvoice && (
+                  <p className="text-[9px] mt-0.5" style={{ color: '#9ca3af' }}>This is not an official sales invoice.</p>
                 )}
               </div>
             </div>

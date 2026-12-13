@@ -77,6 +77,18 @@ describe('buildDemoBusiness', () => {
     for (const m of ['cash', 'gcash', 'maya', 'card', 'other']) expect(methods.has(m as never)).toBe(true)
   })
 
+  it('numbers every sale in the order it was rung up, with no gaps', () => {
+    const { sales, saleReceipts, receiptCounter, businessProfile } = build()
+    expect(saleReceipts.length).toBe(sales.length)
+    expect(saleReceipts.map(r => r.number)).toEqual(sales.map((_, i) => i + 1))
+    for (let i = 1; i < saleReceipts.length; i++) {
+      expect(saleReceipts[i].issuedAt.getTime()).toBeGreaterThanOrEqual(saleReceipts[i - 1].issuedAt.getTime())
+    }
+    expect(new Set(saleReceipts.map(r => r.saleId)).size).toBe(sales.length)
+    expect(receiptCounter.lastNumber).toBe(sales.length)
+    expect(businessProfile.ptuNumber).toBeNull()
+  })
+
   it('keeps a week of drawer counts that add up', () => {
     const { dayCloses } = build()
     expect(dayCloses.length).toBe(6)

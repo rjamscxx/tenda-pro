@@ -237,6 +237,44 @@ export const dayCloses = pgTable('day_closes', {
   unique('day_closes_venue_date_unique').on(t.venueId, t.businessDate),
 ])
 
+// ── Receipts ──────────────────────────────────────────────────────────────────
+// Every sale gets the next receipt number for its venue, in order and with no
+// gaps: the counter row is bumped inside the sale's own transaction, so a sale
+// that fails to save takes its number back with it. Deleting a sale voids its
+// receipt rather than freeing the number.
+
+export const receiptCounters = pgTable('receipt_counters', {
+  venueId:    uuid('venue_id').primaryKey().references(() => venues.id, { onDelete: 'cascade' }),
+  lastNumber: integer('last_number').notNull().default(0),
+  updatedAt:  timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const saleReceipts = pgTable('sale_receipts', {
+  id:          uuid('id').primaryKey().defaultRandom(),
+  venueId:     uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  saleId:      uuid('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+  number:      integer('number').notNull(),
+  issuedAt:    timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+  voidedAt:    timestamp('voided_at', { withTimezone: true }),
+  voidedTotal: integer('voided_total'), // cents; the sale's total when it was voided
+  voidedBy:    uuid('voided_by').references(() => users.id, { onDelete: 'set null' }),
+}, (t) => [
+  unique('sale_receipts_venue_number_unique').on(t.venueId, t.number),
+  unique('sale_receipts_sale_unique').on(t.saleId),
+  index('sale_receipts_venue_issued_idx').on(t.venueId, t.issuedAt),
+])
+
+// What the owner wants printed at the top of receipts and the Z-reading.
+export const businessProfiles = pgTable('business_profiles', {
+  venueId:        uuid('venue_id').primaryKey().references(() => venues.id, { onDelete: 'cascade' }),
+  registeredName: text('registered_name'),
+  tin:            text('tin'),
+  address:        text('address'),
+  ptuNumber:      text('ptu_number'),   // BIR Permit to Use, if the owner has one for this system
+  receiptFooter:  text('receipt_footer'),
+  updatedAt:      timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 // ── Expenses ──────────────────────────────────────────────────────────────────
 
 export const expenses = pgTable('expenses', {

@@ -3,7 +3,7 @@ import {
   venues, suppliers, ingredients, dishes, recipeItems, sales, saleItems,
   employees, shifts, payrollRuns, payrollItems, expenses, wasteLogs,
   checklistTemplates, checklistItems, checklistRuns, checklistRunItems,
-  salePayments, dayCloses,
+  salePayments, dayCloses, saleReceipts, receiptCounters, businessProfiles,
 } from '@/lib/db/schema'
 import { isMissingTable } from '@/lib/queries/payments'
 import { eq } from 'drizzle-orm'
@@ -64,6 +64,19 @@ export async function seedDemoBusiness(
   await insertIfReady(tx, async sp => {
     await insertAll(data.salePayments, c => sp.insert(salePayments).values(c))
     if (!opts.starter) await insertAll(data.dayCloses, c => sp.insert(dayCloses).values(c))
+  })
+  // Receipt numbers only for the venue made just for the sample. A real
+  // owner's numbering starts with their own first sale, not sample ones.
+  if (opts.withVenueSettings) await insertIfReady(tx, async sp => {
+    // Carry on after any numbers the venue already issued, so none repeat.
+    const [existing] = await sp.select({ last: receiptCounters.lastNumber }).from(receiptCounters)
+      .where(eq(receiptCounters.venueId, opts.venueId)).for('update')
+    const offset = existing?.last ?? 0
+    await insertAll(data.saleReceipts.map(r => ({ ...r, number: r.number + offset })), c => sp.insert(saleReceipts).values(c))
+    const lastNumber = offset + data.receiptCounter.lastNumber
+    await sp.insert(receiptCounters).values({ ...data.receiptCounter, lastNumber })
+      .onConflictDoUpdate({ target: receiptCounters.venueId, set: { lastNumber, updatedAt: data.receiptCounter.updatedAt } })
+    await sp.insert(businessProfiles).values(data.businessProfile).onConflictDoNothing()
   })
   if (opts.starter) {
     await insertAll(data.checklistTemplates, c => tx.insert(checklistTemplates).values(c))

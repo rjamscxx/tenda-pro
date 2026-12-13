@@ -8,7 +8,8 @@ import { requireVenue } from '@/lib/queries/auth'
 import { canSeeFinancials, ownerOnlyError } from '@/lib/permissions'
 import { ingredientUsage, netStockChange, recipeCostByDish } from '@/lib/stock'
 import { z } from 'zod'
-import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payments'
+import { PAYMENT_METHODS, MAX_SPLIT, checkSplit, refitSplit, type PaymentMethod, type PaymentPart } from '@/lib/payments'
+import { issueReceipt, voidReceipt } from '@/lib/queries/receipts'
 import { recordPayment, clearPayments, isMissingTable } from '@/lib/queries/payments'
 import { salePayments } from '@/lib/db/schema'
 
@@ -30,6 +31,11 @@ const SaleSchema = z.object({
   customerName:  z.string().max(80).optional(),
   sendToKitchen: z.boolean().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  // A bill paid with more than one method. Must add up to the total.
+  payments:      z.array(z.object({
+    method: z.enum(PAYMENT_METHODS),
+    amount: z.number().int(),
+  })).max(MAX_SPLIT).optional(),
 })
 
 interface OrderItem {
@@ -48,13 +54,22 @@ interface SaleInput {
   customerName?: string   // for "calling out the order" UX, optional
   sendToKitchen?: boolean // POS sets true for dine_in/takeout — surfaces on /kds
   paymentMethod?: PaymentMethod // how a paid sale was paid; defaults to cash
+  payments?: PaymentPart[]      // a split bill; overrides paymentMethod
 }
 
-export async function logSale(raw: SaleInput) {
+export async function logSale(raw: SaleInput): Promise<{ error?: string; saleId?: string; receiptNo?: number | null }> {
   const { dbUser, venue } = await requireVenue()
   const parsed = SaleSchema.safeParse(raw)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the sale and try again.' }
   const input = parsed.data
+  const paid = input.isPaid ?? true
+
+  let parts: PaymentPart[] = [{ method: input.paymentMethod ?? 'cash', amount: input.total }]
+  if (paid && input.payments && input.payments.length > 0) {
+    const split = checkSplit(input.payments, input.total)
+    if ('error' in split) return { error: split.error }
+    parts = split.parts
+  }
 
   // Only dishes from this venue can be sold here.
   if (input.items.length > 0) {
@@ -64,7 +79,7 @@ export async function logSale(raw: SaleInput) {
     if (owned.length !== ids.length) return { error: 'One of those dishes was not found. Refresh and try again.' }
   }
 
-  await db.transaction(async tx => {
+  const saved = await db.transaction(async tx => {
     const [saleRow] = await tx
       .insert(sales)
       .values({
@@ -79,12 +94,16 @@ export async function logSale(raw: SaleInput) {
       })
       .returning({ id: sales.id })
 
-    if (input.isPaid ?? true) {
-      await recordPayment(tx, {
-        venueId: venue.id, saleId: saleRow.id, method: input.paymentMethod ?? 'cash',
-        amount: input.total, userId: dbUser.id,
-      })
+    if (paid) {
+      for (const part of parts) {
+        const ok = await recordPayment(tx, {
+          venueId: venue.id, saleId: saleRow.id, method: part.method, amount: part.amount, userId: dbUser.id,
+        })
+        if (!ok) break // payments table not there yet
+      }
     }
+
+    const receiptNo = await issueReceipt(tx, venue.id, saleRow.id)
 
     if (input.items.length > 0) {
       const costs = await recipeCostByDish(tx, input.items.map(i => i.dishId))
@@ -110,11 +129,13 @@ export async function logSale(raw: SaleInput) {
           .where(and(eq(ingredients.id, ingredientId), eq(ingredients.venueId, venue.id)))
       }
     }
+    return { saleId: saleRow.id, receiptNo }
   })
 
   revalidatePath('/sales')
   revalidatePath('/inventory')
   revalidatePath('/dashboard')
+  return saved
 }
 
 const EditSaleSchema = SaleSchema.pick({ channel: true, total: true, note: true, items: true, isPaid: true, paymentMethod: true }).extend({
@@ -130,7 +151,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 /** The sale's payment rows, or [] if there are none or the table isn't there yet. */
 async function paymentsOf(tx: Tx, saleId: string) {
   try {
-    return await tx.transaction(sp => sp.select({ method: salePayments.method, paidAt: salePayments.paidAt })
+    return await tx.transaction(sp => sp.select({ method: salePayments.method, amount: salePayments.amount, paidAt: salePayments.paidAt })
       .from(salePayments).where(eq(salePayments.saleId, saleId)).orderBy(salePayments.paidAt))
   } catch (e) {
     if (isMissingTable(e)) return []
@@ -160,11 +181,21 @@ async function syncPaymentAfterEdit(tx: Tx, p: {
     return
   }
   if (existing.length === 0 && !p.method) return
+  const paidAt = existing[0]?.paidAt ?? p.soldAt
+  // A split bill keeps its split unless the owner picks one method for it.
+  if (!p.method && existing.length > 1) {
+    const refit = refitSplit(existing.map(e => ({ method: e.method, amount: e.amount })), p.total)
+    await clearPayments(tx, p.saleId)
+    for (const part of refit) {
+      await recordPayment(tx, { venueId: p.venueId, saleId: p.saleId, method: part.method, amount: part.amount, userId: p.userId, paidAt })
+    }
+    return
+  }
   await clearPayments(tx, p.saleId)
   await recordPayment(tx, {
     venueId: p.venueId, saleId: p.saleId, amount: p.total, userId: p.userId,
     method: p.method ?? existing[0]?.method ?? 'cash',
-    paidAt: existing[0]?.paidAt ?? p.soldAt,
+    paidAt,
   })
 }
 
@@ -346,11 +377,14 @@ export async function deleteSale(saleId: string) {
   await db.transaction(async tx => {
     // Verify sale belongs to this venue
     const [sale] = await tx
-      .select({ id: sales.id, isOnline: sales.isOnline, isPaid: sales.isPaid })
+      .select({ id: sales.id, isOnline: sales.isOnline, isPaid: sales.isPaid, total: sales.total })
       .from(sales)
       .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id)))
       .limit(1)
     if (!sale) return
+
+    // The number stays used: its receipt is marked void, not freed.
+    await voidReceipt(tx, { venueId: venue.id, saleId, total: sale.total, userId: dbUser.id })
 
     // A pending online order never took stock out, so there is none to put back.
     const tookStock = !(sale.isOnline && !sale.isPaid)

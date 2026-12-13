@@ -1,7 +1,9 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { accounts, venues, users, auditLogs } from '@/lib/db/schema'
+import { accounts, venues, users, auditLogs, businessProfiles } from '@/lib/db/schema'
+import { isMissingTable } from '@/lib/queries/payments'
+import { cleanTin } from '@/lib/receipts'
 import { and, eq, inArray } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -20,6 +22,14 @@ const UpdateVenueSchema = z.object({
   dailyRevenueTarget:   z.number().int().min(0),
   foodCostTarget:       z.number().int().min(1).max(100),
   vatRegistered:        z.boolean(),
+})
+
+const BusinessProfileSchema = z.object({
+  registeredName: z.string().max(120, 'Keep the registered name under 120 characters.'),
+  tin:            z.string().max(30),
+  address:        z.string().max(200, 'Keep the address under 200 characters.'),
+  ptuNumber:      z.string().max(40, 'That PTU number looks too long.'),
+  receiptFooter:  z.string().max(200, 'Keep the footer under 200 characters.'),
 })
 
 const UpdateProfileSchema = z.object({
@@ -85,6 +95,37 @@ export async function updateOnlineOrdering(input: {
     })
     .where(eq(venues.id, venue.id))
   revalidatePath('/settings')
+}
+
+/** The registered name, TIN, address and PTU printed on receipts and the Z-reading. Owner only. */
+export async function saveBusinessProfile(input: z.infer<typeof BusinessProfileSchema>): Promise<{ error?: string }> {
+  const parsed = BusinessProfileSchema.safeParse(input)
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the details and try again.' }
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
+  const d = parsed.data
+  const tin = cleanTin(d.tin)
+  if (tin && tin.replace(/-/g, '').length < 9) return { error: 'A TIN has at least 9 digits.' }
+  const values = {
+    registeredName: d.registeredName.trim() || null,
+    tin:            tin || null,
+    address:        d.address.trim() || null,
+    ptuNumber:      d.ptuNumber.trim() || null,
+    receiptFooter:  d.receiptFooter.trim() || null,
+    updatedAt:      new Date(),
+  }
+  try {
+    await db.insert(businessProfiles).values({ venueId: venue.id, ...values })
+      .onConflictDoUpdate({ target: businessProfiles.venueId, set: values })
+  } catch (e) {
+    if (isMissingTable(e)) return { error: 'Receipt details need a quick database update first. Run npm run db:apply-manual once.' }
+    throw e
+  }
+  revalidatePath('/settings')
+  revalidatePath('/pos')
+  revalidatePath('/close-day')
+  return {}
 }
 
 export async function updateProfile(input: { fullName: string }) {

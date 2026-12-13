@@ -6,6 +6,7 @@ import { requireVenue } from '@/lib/queries/auth'
 import { zonedParts, zonedMidnight } from '@/lib/tz'
 import { teamNames } from '@/lib/queries/team'
 import { methodsForSales } from '@/lib/queries/payments'
+import { receiptNumbersFor } from '@/lib/queries/receipts'
 import SalesClient from './SalesClient'
 
 export const metadata = { title: 'Sales — Tenda Pro' }
@@ -132,7 +133,10 @@ export default async function SalesPage({
         .where(inArray(saleItems.saleId, salesRows.map(s => s.id)))
     : []
   // How each listed sale was paid, for the small method pill on paid rows.
-  const methodsBySale = await methodsForSales(venue.id, salesRows.map(s => s.id))
+  const [methodsBySale, receiptBySale] = await Promise.all([
+    methodsForSales(venue.id, salesRows.map(s => s.id)),
+    receiptNumbersFor(venue.id, salesRows.map(s => s.id)),
+  ])
   const itemsBySale = new Map<string, typeof itemRows>()
   for (const row of itemRows) {
     if (!itemsBySale.has(row.saleId)) itemsBySale.set(row.saleId, [])
@@ -152,6 +156,8 @@ export default async function SalesPage({
       isPaid:       s.isPaid,
       isOnline:     s.isOnline,
       paymentMethod: methodsBySale.get(s.id)?.[0] ?? null,
+      paidWith:     methodsBySale.get(s.id) ?? [],
+      receiptNo:    receiptBySale.get(s.id) ?? null,
       items: items.map(i => ({
         id:        i.itemId,
         dishId:    i.dishId,
