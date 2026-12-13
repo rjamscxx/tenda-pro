@@ -374,7 +374,7 @@ export default function LandingClient() {
 
   return (
     <>
-    <main className="relative isolate min-h-[100dvh] bg-canvas overflow-x-hidden" data-theme={BRAND_THEME}>
+    <main className="lp-root relative isolate min-h-[100dvh] bg-canvas overflow-x-hidden" data-theme={BRAND_THEME}>
 
       {/* ── Ambient backdrop — calm, static warm light behind the hero ───── */}
       <div className="absolute inset-x-0 top-0 h-[1100px] pointer-events-none -z-10 overflow-hidden" aria-hidden="true">

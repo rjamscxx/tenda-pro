@@ -227,7 +227,7 @@ export default function Sidebar({ venueName, venues, activeVenueId, fullName, ro
   return (
     <aside
       className="relative w-56 shrink-0 flex flex-col bg-sidebar h-full border-r overflow-hidden"
-      style={{ borderRightColor: 'color-mix(in srgb, var(--hair) 60%, var(--accent) 40%)' }}
+      style={{ borderRightColor: 'var(--sidebar-edge)' }}
     >
       {/* Ambient top glow */}
       <div

@@ -1350,3 +1350,179 @@ input:focus, select:focus, textarea:focus {
 @media (prefers-reduced-motion: reduce) {
   .tp-intro-cart, .tp-wheel, .tp-intro-word { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
 }
+
+/* ════════════════════ DESIGN SYSTEM v2 (Dec 2026) ════════════════════
+   One shape and one feel for the inside of the app: every button shares one
+   corner, fields share it too, status chips are true pills, focus is a soft
+   accent halo, and light themes get white fields and calm, warm shadows.
+   Rules here sit outside Tailwind's layers, so they win over the scattered
+   rounded-* utilities on buttons. The landing page (.lp-root) keeps its own
+   look and is left out. */
+:root {
+  --radius-control: 12px;              /* buttons, fields, segmented chips   */
+  --radius-card:    16px;              /* frames and cards                  */
+  --ring: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  --scrim: rgba(8, 6, 4, 0.62);
+  --sidebar-edge: color-mix(in srgb, var(--hair) 60%, var(--accent) 40%);
+}
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) {
+  --ring: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  --scrim: rgba(28, 22, 16, 0.30);
+  --sidebar-edge: var(--hair);
+  --field-bg: #FFFFFF;
+  --field-shadow: 0 1px 2px rgba(23, 18, 13, 0.04);
+  --soft-shadow: 0 1px 2px rgba(23, 18, 13, 0.05), 0 4px 12px -6px rgba(60, 35, 15, 0.10);
+}
+
+/* Buttons: one corner radius, tighter type, a crisp press. */
+:is(.btn-primary, .btn-secondary, .btn-danger):not(.rounded-full):not(.lp-root *) {
+  border-radius: var(--radius-control);
+}
+:is(.btn-primary, .btn-secondary, .btn-danger):not(.lp-root *) {
+  letter-spacing: -0.006em;
+}
+.btn-secondary:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ink-4) 45%, var(--hair));
+}
+.btn-danger { border-color: color-mix(in srgb, var(--danger) 18%, transparent); }
+
+/* Light themes: secondary buttons read as white keys on a warm page. */
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) .btn-secondary {
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: var(--soft-shadow);
+}
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) .btn-secondary:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+/* Keyboard focus: a soft halo that follows each element's own corners. */
+:where(a, button, [role="button"], summary):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* Fields: same corner as buttons, a quiet hover, a soft focus halo. */
+.input-field { border-radius: var(--radius-control); }
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea):hover:not(:focus):not(:disabled) {
+  border-color: color-mix(in srgb, var(--ink-4) 40%, var(--hair));
+}
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) :is(input, select, textarea):is(.bg-canvas, .input-field):not(.lp-root *) {
+  background-color: var(--field-bg);
+  box-shadow: var(--field-shadow);
+}
+/* Listed after the light-field rule with a higher weight so focus always shows. */
+:is(input, select, textarea):focus,
+:is([data-theme], .lp-root) :is(input, select, textarea):is(.bg-canvas, .input-field):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* Pills: status chips and counts. Pair .pill with a tone. */
+.pill, .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-full);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
+}
+.pill-accent  { background: var(--accent-dim);  color: var(--accent);  }
+.pill-success { background: var(--success-dim); color: var(--success); }
+.pill-danger  { background: var(--danger-dim);  color: var(--danger);  }
+.pill-warn    { background: var(--warn-dim);    color: var(--warn);    }
+.pill-neutral { background: var(--surface-2);   color: var(--ink-3);   }
+
+/* Segmented filter chips (All / Food / Drinks…): rounded, calm, one active. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.75rem;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 500;
+  border: 1px solid var(--hair);
+  background: var(--surface);
+  color: var(--ink-3);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+.chip:hover:not(:disabled) { color: var(--ink); border-color: color-mix(in srgb, var(--ink-4) 40%, var(--hair)); }
+.chip[aria-pressed="true"], .chip.is-active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--canvas);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+/* Overlays behind modals and sheets: softer veil on light themes. */
+.scrim { background: var(--scrim) !important; }
+
+/* Modal frame */
+.modal-frame { border-radius: 20px; }
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) .modal-frame {
+  box-shadow:
+    0 0 0 1px rgba(23, 18, 13, 0.04),
+    0 24px 64px -24px rgba(40, 24, 10, 0.35),
+    0 8px 20px -12px rgba(40, 24, 10, 0.18) !important;
+}
+
+/* Sidebar on light themes: the active item is a white key with a hairline,
+   not a tinted bar, and the right edge is a plain hairline. */
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) .nav-active {
+  background: var(--surface);
+  border-left: 0;
+  padding-left: 0.75rem;
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--hair), var(--soft-shadow);
+}
+:is([data-theme="tenda-light"], [data-theme="porcelain"], [data-theme="chiffon"],
+    [data-theme="macaron"], [data-theme="almond-milk"], [data-theme="iced-matcha"],
+    [data-theme="tangerine"], [data-theme="mint-leaf"], [data-theme="lavender-honey"],
+    [data-theme="coconut-cream"], [data-theme="fig-jam"]) .nav-active svg {
+  color: var(--accent);
+}
+
+/* Tables: quiet header row and soft row hover wherever .data-table is used. */
+.data-table thead th {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+.data-table tbody tr { transition: background var(--dur-fast) ease; }
+.data-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  :where(input, select, textarea), .chip { transition: none; }
+}

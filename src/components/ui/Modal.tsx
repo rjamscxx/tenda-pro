@@ -34,8 +34,8 @@ export default function Modal({ open, onClose, title, icon, variant = 'default',
   // .card-enter animation leaves a permanent transform).
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="overlay-enter absolute inset-0 bg-black/70 backdrop-blur-md" onClick={onClose} />
-      <div className="modal-enter relative glass glow rounded-xl w-full max-w-md overflow-hidden">
+      <div className="scrim overlay-enter absolute inset-0 bg-black/70 backdrop-blur-md" onClick={onClose} />
+      <div className="modal-enter modal-frame relative glass glow w-full max-w-md overflow-hidden">
         {/* Top accent line */}
         <div
           className="h-px w-full shrink-0"

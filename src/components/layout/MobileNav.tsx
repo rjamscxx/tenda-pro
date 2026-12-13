@@ -35,7 +35,7 @@ export default function MobileNav({ venueName, venues, activeVenueId, fullName, 
       {/* Overlay */}
       {open && (
         <div
-          className="lg:hidden fixed inset-0 bg-black/60 z-[var(--z-overlay)] backdrop-blur-sm"
+          className="scrim lg:hidden fixed inset-0 bg-black/60 z-[var(--z-overlay)] backdrop-blur-sm"
           onClick={() => setOpen(false)}
         />
       )}

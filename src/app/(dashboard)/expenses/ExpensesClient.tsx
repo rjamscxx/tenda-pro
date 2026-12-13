@@ -260,10 +260,10 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
             <button
               key={p.value}
               onClick={() => setPeriod(p.value)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors active:scale-[0.97] ${
+              className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-colors active:scale-[0.97] ${
                 period === p.value
-                  ? 'bg-accent text-canvas'
-                  : 'bg-surface-2 text-ink-3 hover:bg-surface-3 hover:text-ink-2'
+                  ? 'bg-ink border-ink text-canvas shadow-sm'
+                  : 'bg-surface border-hair text-ink-3 hover:text-ink hover:border-ink-4/50'
               }`}
             >
               {p.label}
@@ -275,7 +275,7 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
         <div className="flex gap-1 flex-wrap">
           <button
             onClick={() => setCatFilter('all')}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors active:scale-[0.97] ${catFilter === 'all' ? 'bg-ink text-canvas' : 'bg-surface-2 text-ink-4 hover:bg-surface-3'}`}
+            className={`px-3 py-1 rounded-full border text-[11px] font-medium transition-colors active:scale-[0.97] ${catFilter === 'all' ? 'bg-ink border-ink text-canvas' : 'bg-surface border-hair text-ink-4 hover:text-ink hover:border-ink-4/50'}`}
           >
             All
           </button>
@@ -283,10 +283,10 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
             <button
               key={c.value}
               onClick={() => setCatFilter(catFilter === c.value ? 'all' : c.value)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors active:scale-[0.97] ${
+              className={`px-3 py-1 rounded-full border text-[11px] font-medium transition-colors active:scale-[0.97] ${
                 catFilter === c.value
-                  ? CATEGORY_BADGE[c.value]
-                  : 'bg-surface-2 text-ink-4 hover:bg-surface-3'
+                  ? `border-transparent ${CATEGORY_BADGE[c.value]}`
+                  : 'bg-surface border-hair text-ink-4 hover:text-ink hover:border-ink-4/50'
               }`}
             >
               {c.label}
@@ -348,7 +348,7 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
                   <td className="px-6 py-3.5 text-ink-2 text-sm">
                     <span>{exp.vendor ?? <span className="text-ink-4">—</span>}</span>
                     {exp.isRecurring && (
-                      <span className="ml-2 text-[10px] font-medium px-1.5 py-0.5 rounded bg-accent/10 text-accent">
+                      <span className="ml-2 text-[10px] font-medium px-2 py-0.5 rounded-full bg-accent/10 text-accent">
                         ↻{exp.recurrenceDay ? ` day ${exp.recurrenceDay}` : ''}
                       </span>
                     )}

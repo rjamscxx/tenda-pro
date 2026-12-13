@@ -256,7 +256,7 @@ export default function CommandPalette({ isPro, isPremium, role, isAdmin }: Comm
       onKeyDown={onListKey}
     >
       <div
-        className="absolute inset-0 bg-black/70 backdrop-blur-md overlay-enter"
+        className="scrim absolute inset-0 bg-black/70 backdrop-blur-md overlay-enter"
         onClick={close}
         aria-hidden="true"
       />
@@ -314,7 +314,7 @@ export default function CommandPalette({ isPro, isPremium, role, isAdmin }: Comm
                   </span>
                   <span className="flex-1 min-w-0 truncate text-[14px] font-medium">{cmd.label}</span>
                   {cmd.kind === 'action' && (
-                    <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wider text-accent bg-accent/10 px-1.5 py-0.5 rounded">
+                    <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wider text-accent bg-accent/10 px-2 py-0.5 rounded-full">
                       Action
                     </span>
                   )}

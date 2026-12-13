@@ -296,7 +296,7 @@ export default function OrderClient({
       {/* ── Checkout sheet ──────────────────────────────────────────────────── */}
       {sheetOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeSheet} />
+          <div className="scrim absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeSheet} />
           <div className="relative z-10 w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-surface border-t sm:border border-hair rounded-t-3xl sm:rounded-3xl shadow-2xl">
             {/* Sheet header */}
             <div className="sticky top-0 z-10 bg-surface/95 backdrop-blur border-b border-hair px-5 py-4 flex items-center gap-3">

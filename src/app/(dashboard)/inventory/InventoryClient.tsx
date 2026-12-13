@@ -480,7 +480,7 @@ export default function InventoryClient({
                             const tone = d <= 2 ? 'bg-danger/15 text-danger' : d <= 5 ? 'bg-warn/15 text-warn' : 'bg-surface-3 text-ink-4'
                             return (
                               <span
-                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold tabular ${tone}`}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold tabular ${tone}`}
                                 title={`Based on the last 14 days of sales (${ing.daysRemaining.toFixed(1)} days at current pace)`}
                               >
                                 {days <= 0 ? '<1d' : `${days}d`} left
@@ -507,7 +507,7 @@ export default function InventoryClient({
                         {ing.costPerUnit > 0 ? formatCurrency(ing.costPerUnit) : <span className="text-ink-4">—</span>}
                       </td>
                       <td className="px-6 py-3.5 text-center">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${STATUS_BADGE[status]}`}>
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[status]}`}>
                           {STATUS_LABEL[status]}
                         </span>
                       </td>

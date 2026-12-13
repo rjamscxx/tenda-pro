@@ -291,13 +291,13 @@ export default function ReportsClient({ months, currentMonth }: Props) {
               <div className="flex gap-1 bg-surface-2 rounded-lg p-0.5">
                 <button
                   onClick={() => setSortBy('revenue')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors active:scale-[0.95] ${sortBy === 'revenue' ? 'bg-accent text-canvas' : 'text-ink-3 hover:text-ink'}`}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all active:scale-[0.95] ${sortBy === 'revenue' ? 'bg-surface text-ink shadow-sm ring-1 ring-hair' : 'text-ink-3 hover:text-ink'}`}
                 >
                   Revenue
                 </button>
                 <button
                   onClick={() => setSortBy('qty')}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors active:scale-[0.95] ${sortBy === 'qty' ? 'bg-accent text-canvas' : 'text-ink-3 hover:text-ink'}`}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-all active:scale-[0.95] ${sortBy === 'qty' ? 'bg-surface text-ink shadow-sm ring-1 ring-hair' : 'text-ink-3 hover:text-ink'}`}
                 >
                   Qty
                 </button>
