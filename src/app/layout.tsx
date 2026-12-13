@@ -70,16 +70,16 @@ export const viewport: Viewport = {
 }
 
 // Inline pre-paint theme bootstrap. Two behaviors, picked by URL:
-// • Landing (`/`): default to ember — brand-aligned warm tone. The on-page
-//   theme picker still lets visitors browse other themes for the session,
-//   but no cookie write happens so we never persist a landing pick.
+// • Landing (`/`): always the light brand theme (tenda-light), so the public
+//   site looks the same, premium way for every visitor. The on-page theme
+//   showcase previews dashboard themes inside a card only; no cookie write.
 // • App (everywhere else): respect the tenda-theme cookie set in Settings.
 //   The owner's choice persists across sessions; default is ember.
 // Runs before the body paints; layout stays static + bf-cache friendly.
 const THEME_INIT = `(function(){try{
   var p=location.pathname;
   if(p==='/'||p===''){
-    document.documentElement.setAttribute('data-theme','ember');
+    document.documentElement.setAttribute('data-theme','tenda-light');
     return;
   }
   var m=document.cookie.match(/(?:^|; )tenda-theme=([^;]+)/);

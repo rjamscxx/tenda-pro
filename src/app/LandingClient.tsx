@@ -24,6 +24,7 @@ const FAQ = dynamic(() => import('@/components/landing/FAQ'), {
 })
 
 import AppFrame from '@/components/landing/AppFrame'
+import { SITE_HOST } from '@/lib/site'
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -188,23 +189,19 @@ function smoothScrollTo(href: string) {
   window.scrollTo({ top, behavior: 'smooth' })
 }
 
-// Landing is intentionally cookie-free for theming: the inline THEME_INIT
-// script in layout.tsx already picked a random theme and applied it to
-// <html data-theme>. We just read that back here so React state matches what
-// the visitor already sees, instead of flashing on hydration.
-function readInitialTheme(): string {
-  if (typeof document === 'undefined') return 'ember'
-  const v = document.documentElement.getAttribute('data-theme')
-  return v && /^[a-z][a-z0-9-]{0,30}$/.test(v) ? v : 'ember'
-}
+// The public site always wears the light brand theme. The theme showcase
+// further down previews dashboard themes inside one card only, so the page
+// itself never changes colour under the visitor.
+const BRAND_THEME = 'tenda-light'
+const BRAND_ACCENT = '#F97316'
 
 export default function LandingClient() {
   const [scrolled, setScrolled]       = useState(false)
-  const [activeTheme, setActiveTheme] = useState(readInitialTheme)
+  const [previewTheme, setPreviewTheme] = useState('ember')
   const [lightbox, setLightbox]       = useState<{ src: string; url: string } | null>(null)
   const openLightbox = (src: string, url: string) => setLightbox({ src, url })
   const closeLightbox = () => setLightbox(null)
-  const currentTheme = THEMES.find(t => t.id === activeTheme) ?? THEMES[0]
+  const previewMeta = THEMES.find(t => t.id === previewTheme) ?? THEMES[0]
   const { ref: themeCountRef, count: themeCountVal } = useCountUp(20)
   // Landing always renders as logged-out. The rare logged-in visitor who hits
   // "/" sees the marketing CTAs; clicking "Start free" / "Sign in" routes
@@ -376,43 +373,12 @@ export default function LandingClient() {
 
   return (
     <>
-    <main className="min-h-[100dvh] bg-canvas overflow-x-hidden" data-theme={activeTheme} suppressHydrationWarning>
+    <main className="relative isolate min-h-[100dvh] bg-canvas overflow-x-hidden" data-theme={BRAND_THEME}>
 
-      {/* ── Ambient theme gradient — fixed, full-page ──────────────────────── */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden" aria-hidden="true">
-        <div style={{
-          position: 'absolute',
-          top: '-10%', right: '-5%',
-          width: '55vw', height: '55vw',
-          maxWidth: 860, maxHeight: 860,
-          borderRadius: '50%',
-          background: `radial-gradient(circle, ${currentTheme.accent}1E 0%, transparent 70%)`,
-          animation: 'tenda-blob-1 14s ease-in-out infinite',
-          transition: 'background 0.85s ease',
-          filter: 'blur(48px)',
-        }} />
-        <div style={{
-          position: 'absolute',
-          bottom: '15%', left: '-10%',
-          width: '45vw', height: '45vw',
-          maxWidth: 680, maxHeight: 680,
-          borderRadius: '50%',
-          background: `radial-gradient(circle, ${currentTheme.accent}14 0%, transparent 70%)`,
-          animation: 'tenda-blob-2 18s ease-in-out infinite',
-          transition: 'background 0.85s ease',
-          filter: 'blur(56px)',
-        }} />
-        <div style={{
-          position: 'absolute',
-          top: '45%', left: '42%',
-          width: '40vw', height: '40vw',
-          maxWidth: 580, maxHeight: 580,
-          borderRadius: '50%',
-          background: `radial-gradient(circle, ${currentTheme.accent}0C 0%, transparent 70%)`,
-          animation: 'tenda-blob-3 22s ease-in-out infinite',
-          transition: 'background 0.85s ease',
-          filter: 'blur(64px)',
-        }} />
+      {/* ── Ambient backdrop — calm, static warm light behind the hero ───── */}
+      <div className="absolute inset-x-0 top-0 h-[1100px] pointer-events-none -z-10 overflow-hidden" aria-hidden="true">
+        <div className="absolute inset-0 lp-backdrop" />
+        <div className="absolute inset-0 lp-grid" />
       </div>
 
       {/* ── Floating nav ───────────────────────────────────────────────────── */}
@@ -420,7 +386,7 @@ export default function LandingClient() {
         <div
           className={`max-w-6xl mx-auto rounded-2xl px-5 py-3 flex items-center justify-between transition-all duration-500 ease-out ${
             scrolled
-              ? 'glass shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] border border-hair backdrop-blur-xl'
+              ? 'bg-white/75 border border-hair backdrop-blur-xl shadow-[0_1px_2px_rgba(23,18,13,0.04),0_12px_32px_-16px_rgba(60,35,15,0.18)]'
               : 'bg-transparent border border-transparent'
           }`}
         >
@@ -429,7 +395,7 @@ export default function LandingClient() {
             <span className="font-semibold text-ink tracking-[-0.02em] leading-none">Tenda Pro</span>
           </div>
 
-          <div className="hidden md:flex items-center gap-7 text-sm text-ink-3">
+          <div className="hidden md:flex items-center gap-7 text-sm font-medium text-ink-3">
             {NAV_LINKS.map(l => (
               <a
                 key={l.href}
@@ -449,10 +415,10 @@ export default function LandingClient() {
               </Link>
             ) : (
               <>
-                <Link href="/login" className={`hidden sm:block text-sm transition-colors px-3 py-1.5 ${scrolled ? 'text-ink-3 hover:text-ink' : 'text-ink-4 hover:text-ink-3'}`}>
+                <Link href="/login" className="hidden sm:block text-sm font-medium text-ink-3 hover:text-ink transition-colors px-3 py-1.5">
                   Sign in
                 </Link>
-                <Link href="/signup" className={`px-4 py-2 rounded-xl text-sm active:scale-[0.98] transition-all duration-300 ${scrolled ? 'btn-primary' : 'border border-hair/60 text-ink-3 hover:border-accent hover:text-accent'}`}>
+                <Link href="/signup" className="px-4 py-2 btn-primary rounded-xl text-sm active:scale-[0.98] transition-transform">
                   Start free
                 </Link>
               </>
@@ -469,27 +435,24 @@ export default function LandingClient() {
           className="hero-glow-1 pointer-events-none absolute -top-32 -right-32 w-[600px] h-[600px] rounded-full blur-3xl"
           aria-hidden="true"
           style={{
-            background: `radial-gradient(circle, ${currentTheme.accent}28 0%, transparent 70%)`,
+            background: `radial-gradient(circle, ${BRAND_ACCENT}1A 0%, transparent 70%)`,
             animation: 'tenda-blob-1 9s ease-in-out infinite',
-            transition: 'background 0.8s ease',
           }}
         />
         <div
           className="hero-glow-2 pointer-events-none absolute top-1/2 -left-24 w-[400px] h-[400px] rounded-full blur-2xl"
           aria-hidden="true"
           style={{
-            background: `radial-gradient(circle, ${currentTheme.accent}1C 0%, transparent 70%)`,
+            background: `radial-gradient(circle, ${BRAND_ACCENT}12 0%, transparent 70%)`,
             animation: 'tenda-blob-2 12s ease-in-out infinite',
-            transition: 'background 0.8s ease',
           }}
         />
         <div
           className="hero-glow-3 pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-[700px] h-[300px] rounded-full blur-3xl"
           aria-hidden="true"
           style={{
-            background: `radial-gradient(ellipse, ${currentTheme.accent}10 0%, transparent 70%)`,
+            background: `radial-gradient(ellipse, ${BRAND_ACCENT}0C 0%, transparent 70%)`,
             animation: 'tenda-blob-3 16s ease-in-out infinite',
-            transition: 'background 0.8s ease',
           }}
         />
 
@@ -498,8 +461,7 @@ export default function LandingClient() {
           className="pointer-events-none absolute inset-0"
           aria-hidden="true"
           style={{
-            background: `radial-gradient(ellipse 80% 55% at 50% -5%, ${currentTheme.accent}10 0%, transparent 65%)`,
-            transition: 'background 0.85s ease',
+            background: `radial-gradient(ellipse 80% 55% at 50% -5%, ${BRAND_ACCENT}0C 0%, transparent 65%)`,
           }}
         />
 
@@ -508,25 +470,25 @@ export default function LandingClient() {
           {/* Left: Text */}
           <div className="space-y-7">
             <div
-              className="hero-badge-el inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-hair bg-surface-2 text-xs text-ink-3"
+              className="hero-badge-el inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-hair bg-surface text-xs font-medium text-ink-3 shadow-[0_1px_2px_rgba(23,18,13,0.05)]"
               style={{ opacity: 0 }}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse shrink-0" />
               Made in the Philippines · Looking for the first 100 cafés
             </div>
 
-            <h1 className="text-[clamp(2.8rem,6vw,5rem)] font-semibold tracking-tighter leading-[0.92] text-ink">
+            <h1 className="text-[clamp(2.8rem,6vw,5.2rem)] font-semibold tracking-[-0.045em] leading-[0.95] text-ink">
               <span className="hero-word inline-block" style={{ opacity: 0 }}>Know</span>{' '}
               <span className="hero-word inline-block" style={{ opacity: 0 }}>your</span>
               <br />
-              <span className="hero-word inline-block text-accent" style={{ opacity: 0 }}>margins.</span>
+              <span className="hero-word inline-block lp-gradient-text pb-[0.06em]" style={{ opacity: 0 }}>margins.</span>
               <br />
               <span className="hero-word inline-block" style={{ opacity: 0 }}>Run</span>{' '}
               <span className="hero-word inline-block" style={{ opacity: 0 }}>your</span>{' '}
               <span className="hero-word inline-block" style={{ opacity: 0 }}>kitchen.</span>
             </h1>
 
-            <p className="hero-sub-el text-base text-ink-3 leading-relaxed max-w-[50ch]">
+            <p className="hero-sub-el text-[17px] text-ink-3 leading-relaxed max-w-[48ch]">
               Tenda Pro gives restaurant and café owners a single dashboard to track sales, log expenses,
               cost every recipe, manage staff, and watch inventory — without spreadsheets.
             </p>
@@ -554,10 +516,13 @@ export default function LandingClient() {
                 </Link>
               ) : (
                 <>
-                  <Link href="/signup" className="px-6 py-3 btn-primary rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform">
+                  <Link href="/signup" className="group inline-flex items-center gap-2 px-6 py-3 btn-primary rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform">
                     Start free
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-0.5">
+                      <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
                   </Link>
-                  <Link href="/login" className="px-6 py-3 rounded-xl text-sm font-medium text-ink-2 border border-hair hover:border-accent hover:text-ink transition-all duration-200">
+                  <Link href="/login" className="px-6 py-3 rounded-xl text-sm font-medium text-ink-2 bg-surface border border-hair shadow-[0_1px_2px_rgba(23,18,13,0.05)] hover:border-ink-4/40 hover:text-ink transition-all duration-200">
                     Sign in
                   </Link>
                 </>
@@ -571,7 +536,8 @@ export default function LandingClient() {
 
           {/* Right: Real dashboard screenshot — full view, no crop */}
           <div className="hero-mock relative" style={{ opacity: 0 }}>
-            <AppFrame url="tenda.ph/dashboard" src="/landing/screenshots/dashboard.png" natural onClick={() => openLightbox('/landing/screenshots/dashboard.png', 'tenda.ph/dashboard')} className="shadow-[0_40px_100px_-20px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.1)]" />
+            <div className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-gradient-to-br from-orange-200/50 via-amber-100/30 to-transparent blur-2xl" aria-hidden="true" />
+            <AppFrame url="tenda.ph/dashboard" src="/landing/screenshots/dashboard.png" natural onClick={() => openLightbox('/landing/screenshots/dashboard.png', 'tenda.ph/dashboard')} className="shadow-[0_2px_4px_rgba(23,18,13,0.06),0_40px_90px_-30px_rgba(90,40,10,0.45)] ring-1 ring-black/5" />
           </div>
         </div>
       </section>
@@ -672,7 +638,7 @@ export default function LandingClient() {
                 body: "You find out stock ran out when a customer orders it. You learn about a bad month after the month is already over. Tenda Pro catches it before it hurts.",
               },
             ].map(item => (
-              <div key={item.title} className="pain-card glass rounded-2xl p-7 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" style={{ opacity: 0 }}>
+              <div key={item.title} className="pain-card lp-lift glass rounded-2xl p-7 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]" style={{ opacity: 0 }}>
                 <div className="w-11 h-11 rounded-xl bg-surface-3 flex items-center justify-center">
                   {item.icon}
                 </div>
@@ -755,7 +721,7 @@ export default function LandingClient() {
           {/* Row 2+: 8 remaining features in a perfect 4-column grid (2 rows of 4) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
             {FEATURES.slice(2).map(feat => (
-              <div key={feat.title} className="feature-card glass rounded-2xl p-5 flex flex-col gap-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" style={{ opacity: 0 }}>
+              <div key={feat.title} className="feature-card lp-lift glass rounded-2xl p-5 flex flex-col gap-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" style={{ opacity: 0 }}>
                 <div className={`w-9 h-9 rounded-xl ${feat.iconBg} flex items-center justify-center shrink-0`}>
                   {feat.icon}
                 </div>
@@ -838,7 +804,7 @@ export default function LandingClient() {
           <div ref={themeCountRef} className="px-8 py-10 lp-fade-up">
             <p className="text-[clamp(2rem,4vw,2.8rem)] font-semibold tracking-tighter text-accent leading-none tabular">{themeCountVal}</p>
             <p className="text-sm font-medium text-ink mt-3">restaurant-specific themes</p>
-            <p className="text-xs text-ink-4 mt-1">Sage, Espresso, Trattoria, Boba, and 16 more</p>
+            <p className="text-xs text-ink-4 mt-1">Ember, Truffle, Iced Matcha, Porcelain and 16 more</p>
           </div>
           <div className="px-8 py-10 md:pr-0 lp-fade-up">
             <p className="text-[clamp(2rem,4vw,2.8rem)] font-semibold tracking-tighter text-accent leading-none">Free</p>
@@ -1150,7 +1116,7 @@ export default function LandingClient() {
         </div>
       </section>
 
-      {/* ── Theme Picker ─────────────────────────────────────────────────────── */}
+      {/* ── Theme showcase ───────────────────────────────────────────────────── */}
       <section id="themes" className="py-24 px-4 border-t border-hair">
         <div className="max-w-6xl mx-auto space-y-12">
 
@@ -1160,66 +1126,123 @@ export default function LandingClient() {
               Your dashboard, your style.
             </h2>
             <p className="text-base text-ink-3 mt-4 leading-relaxed max-w-[52ch] mx-auto">
-              Click any theme below — the hero preview above updates live. 10 dark, 10 light, all curated for food-industry vibes. Every color you see is exactly how your dashboard will look.
+              Pick a theme to preview it. Ten dark and ten light palettes, each made for a different kind of food business. You choose yours anytime in Settings.
             </p>
           </div>
 
-          {/* Swatch grid */}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-3">
-            {THEMES.map(t => (
-              <button
-                key={t.id}
-                onClick={() => {
-                  // Landing theme switcher is a preview only — does NOT
-                  // write the cookie. The dashboard theme is owned by
-                  // Settings; landing always randomizes on next visit.
-                  setActiveTheme(t.id)
-                }}
-                className="theme-card group relative flex flex-col items-center gap-2.5 p-3 rounded-2xl border transition-all duration-200 cursor-pointer"
-                style={{
-                  borderColor: activeTheme === t.id ? 'var(--accent)' : 'var(--hair)',
-                  boxShadow:   activeTheme === t.id ? '0 0 0 1px var(--accent)' : undefined,
-                }}
-              >
-                {/* Canvas swatch */}
-                <div
-                  className="w-full rounded-xl flex items-center justify-center relative overflow-hidden"
-                  style={{ background: t.canvas, aspectRatio: '5/3' }}
-                >
-                  <div className="absolute inset-0 opacity-[0.05]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.5) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.5) 1px,transparent 1px)', backgroundSize: '8px 8px' }} />
-                  <div className="relative w-7 h-7 rounded-full shadow-sm" style={{ background: t.accent }} />
-                </div>
-                {/* Label */}
-                <span
-                  className="text-[11px] font-medium leading-none"
-                  style={{ color: activeTheme === t.id ? 'var(--accent)' : 'var(--ink-4)' }}
-                >
-                  {t.label}
-                </span>
-                {/* Active checkmark */}
-                {activeTheme === t.id && (
-                  <div
-                    className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full flex items-center justify-center"
-                    style={{ background: t.accent }}
-                  >
-                    <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-                      <path d="M1.5 4L3 5.5 6.5 2" stroke={t.canvas} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                  </div>
-                )}
-              </button>
-            ))}
-          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-8 items-center">
 
-          <p className="text-center text-xs text-ink-4">
-            The app previews above update live with your selected theme.{' '}
-            <button
-              onClick={() => smoothScrollTo('#gallery')}
-              className="text-accent underline underline-offset-2 hover:no-underline transition-all"
+            {/* Live preview — only this card takes the picked theme */}
+            <div
+              data-theme={previewTheme}
+              className="rounded-2xl border border-hair bg-canvas overflow-hidden shadow-[0_2px_4px_rgba(23,18,13,0.06),0_30px_70px_-30px_rgba(60,35,15,0.35)] transition-colors duration-500"
+              aria-label={`${previewMeta.label} theme preview`}
             >
-              See all screens ↑
-            </button>
-          </p>
+              <div className="flex items-center justify-between px-5 py-4 border-b border-hair bg-sidebar">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg" style={{ background: 'linear-gradient(135deg, var(--accent), var(--accent-end))' }} />
+                  <div>
+                    <p className="text-[13px] font-semibold text-ink leading-none">Good morning, Lina</p>
+                    <p className="text-[11px] text-ink-4 mt-1 leading-none">Café Lina · Today</p>
+                  </div>
+                </div>
+                <span
+                  className="text-[11px] font-semibold px-3 py-1.5 rounded-lg"
+                  style={{ background: 'var(--accent)', color: 'var(--canvas)' }}
+                >
+                  + Log sale
+                </span>
+              </div>
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-3 gap-3">
+                  {[
+                    { label: 'Revenue today', value: '₱24,605', note: '↑ 12% vs yesterday', tone: 'text-success' },
+                    { label: 'Food cost',     value: '28.4%',   note: 'Target 30%',         tone: 'text-ink-4' },
+                    { label: 'Net profit',    value: '₱9,120',  note: '↑ 8% this week',     tone: 'text-success' },
+                  ].map(k => (
+                    <div key={k.label} className="rounded-xl bg-surface border border-hair p-3">
+                      <p className="text-[10px] uppercase tracking-wider text-ink-4">{k.label}</p>
+                      <p className="text-lg font-semibold tabular text-ink mt-1">{k.value}</p>
+                      <p className={`text-[10px] mt-0.5 ${k.tone}`}>{k.note}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-xl bg-surface border border-hair p-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-[11px] font-semibold text-ink-2">Revenue, last 14 days</p>
+                    <p className="text-[10px] text-ink-4">₱312,480</p>
+                  </div>
+                  <div className="flex gap-[4px] items-end h-20">
+                    {[38,52,44,63,55,72,61,58,77,69,84,73,92,88].map((h, i) => (
+                      <div
+                        key={i}
+                        className="flex-1 rounded-[3px]"
+                        style={{ height: `${h}%`, background: 'var(--accent)', opacity: i === 13 ? 1 : 0.35 }}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 rounded-xl px-3 py-2.5" style={{ background: 'var(--warn-dim)' }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'var(--warn)' }} />
+                  <p className="text-[11px] text-ink-2">Oat milk is running low: 2 liters left</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Swatches */}
+            <div className="space-y-5">
+              {[
+                { title: 'Dark', items: THEMES.slice(0, 10) },
+                { title: 'Light', items: THEMES.slice(10) },
+              ].map(group => (
+                <div key={group.title}>
+                  <p className="text-[11px] font-semibold text-ink-4 uppercase tracking-widest mb-3">{group.title}</p>
+                  <div className="grid grid-cols-5 gap-2.5">
+                    {group.items.map(t => {
+                      const active = previewTheme === t.id
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setPreviewTheme(t.id)}
+                          aria-pressed={active}
+                          title={t.label}
+                          className="theme-card group flex flex-col items-center gap-2 p-2 rounded-xl border bg-surface transition-all duration-200 cursor-pointer hover:-translate-y-0.5"
+                          style={{
+                            borderColor: active ? 'var(--accent)' : 'var(--hair)',
+                            boxShadow: active ? '0 0 0 1px var(--accent), 0 6px 16px -8px rgba(234,88,12,0.45)' : undefined,
+                          }}
+                        >
+                          <div
+                            className="w-full rounded-lg flex items-center justify-center border border-black/5"
+                            style={{ background: t.canvas, aspectRatio: '4/3' }}
+                          >
+                            <div className="w-5 h-5 rounded-full shadow-sm" style={{ background: t.accent }} />
+                          </div>
+                          <span
+                            className="text-[10px] font-medium leading-tight text-center truncate w-full"
+                            style={{ color: active ? 'var(--accent)' : 'var(--ink-4)' }}
+                          >
+                            {t.label}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
+              <p className="text-xs text-ink-4">
+                Showing <span className="text-ink font-medium">{previewMeta.label}</span>.{' '}
+                <button
+                  type="button"
+                  onClick={() => smoothScrollTo('#gallery')}
+                  className="text-accent underline underline-offset-2 hover:no-underline"
+                >
+                  See every screen
+                </button>
+              </p>
+            </div>
+          </div>
 
         </div>
       </section>
@@ -1241,14 +1264,17 @@ export default function LandingClient() {
       {/* ── Pricing ──────────────────────────────────────────────────────────── */}
       <section id="pricing" className="py-24 px-4 border-t border-hair">
         <div className="max-w-6xl mx-auto">
-          <div className="lp-fade-up mb-12">
+          <div className="lp-fade-up mb-12 text-center">
             <p className="text-xs text-accent font-semibold uppercase tracking-widest mb-3">Pricing</p>
             <h2 className="text-[clamp(2rem,4vw,3.2rem)] font-semibold tracking-tighter text-ink leading-tight">
               Simple. No surprises.
             </h2>
+            <p className="text-base text-ink-3 mt-4 leading-relaxed max-w-[46ch] mx-auto">
+              Start free and stay free for one business. Upgrade when you want the full picture.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-2xl">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 max-w-3xl mx-auto items-stretch">
 
             {/* Free */}
             <div className="pricing-card glass rounded-2xl p-7 space-y-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" style={{ opacity: 0 }}>
@@ -1279,10 +1305,13 @@ export default function LandingClient() {
             </div>
 
             {/* Pro */}
-            <div className="pricing-card relative glass rounded-2xl p-7 space-y-6 overflow-hidden border border-accent/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" style={{ opacity: 0 }}>
-              <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-accent via-accent-2 to-accent" />
+            <div className="pricing-card relative glass rounded-2xl p-7 space-y-6 overflow-hidden !border-accent/40" style={{ opacity: 0, backgroundImage: 'linear-gradient(180deg, rgba(255, 237, 213, 0.75) 0%, rgba(255, 255, 255, 0) 55%)' }}>
+              <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-accent-2 via-accent to-accent-2" />
               <div>
-                <p className="text-xs font-semibold text-ink-3 uppercase tracking-widest">Pro</p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-ink-3 uppercase tracking-widest">Pro</p>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-accent bg-accent-dim border border-accent/20 rounded-full px-2.5 py-1">Most complete</span>
+                </div>
                 <p className="text-4xl font-semibold tracking-tighter text-ink mt-2">
                   ₱399<span className="text-lg text-ink-4 font-normal">/mo</span>
                 </p>
@@ -1312,7 +1341,7 @@ export default function LandingClient() {
             </div>
 
           </div>
-          <p className="text-xs text-ink-4 mt-5">
+          <p className="text-xs text-ink-4 mt-6 text-center max-w-[60ch] mx-auto">
             Every new account starts on <span className="text-ink">Free — forever</span>. We unlock <span className="text-ink">14 days of Pro features</span> at signup so you can see the full picture. No credit card needed.
           </p>
         </div>
@@ -1328,9 +1357,14 @@ export default function LandingClient() {
       {/* ── CTA ──────────────────────────────────────────────────────────────── */}
       <section id="cta-section" className="py-24 px-4 border-t border-hair">
         <div className="max-w-6xl mx-auto">
-          <div className="cta-block glass rounded-3xl p-12 md:p-16 relative overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.07)]" style={{ opacity: 0 }}>
-            <div className="absolute -top-16 -right-16 w-64 h-64 bg-accent/8 rounded-full blur-3xl pointer-events-none" />
-            <div className="absolute -bottom-16 -left-16 w-48 h-48 bg-accent/5 rounded-full blur-2xl pointer-events-none" />
+          <div
+            data-theme="ember"
+            className="cta-block rounded-3xl p-12 md:p-16 relative overflow-hidden bg-canvas border border-hair shadow-[0_2px_4px_rgba(23,18,13,0.08),0_40px_90px_-40px_rgba(90,40,10,0.6)]"
+            style={{ opacity: 0 }}
+          >
+            <div className="absolute -top-24 -right-24 w-[420px] h-[420px] rounded-full blur-3xl pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(249,115,22,0.35) 0%, transparent 70%)' }} aria-hidden="true" />
+            <div className="absolute -bottom-24 -left-16 w-72 h-72 rounded-full blur-3xl pointer-events-none" style={{ background: 'radial-gradient(circle, rgba(251,191,36,0.14) 0%, transparent 70%)' }} aria-hidden="true" />
+            <div className="absolute inset-0 pointer-events-none opacity-[0.07]" style={{ backgroundImage: 'linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)', backgroundSize: '44px 44px', maskImage: 'radial-gradient(ellipse 60% 70% at 80% 20%, #000 20%, transparent 70%)', WebkitMaskImage: 'radial-gradient(ellipse 60% 70% at 80% 20%, #000 20%, transparent 70%)' }} aria-hidden="true" />
             <div className="relative max-w-[38ch]">
               <h2 className="text-[clamp(2rem,4vw,3rem)] font-semibold tracking-tighter text-ink leading-tight">
                 Stop guessing.<br />Start tracking.
@@ -1438,7 +1472,11 @@ export default function LandingClient() {
           {/* Bottom bar */}
           <div className="pt-8 flex items-center justify-between gap-4 flex-wrap">
             <p className="text-xs text-ink-4">© 2026 Tenda Pro. All rights reserved.</p>
-            <p className="text-xs text-ink-4">Built for restaurant owners who want clarity, not complexity.</p>
+            <div className="flex items-center gap-5 text-xs text-ink-4">
+              <Link href="/legal/terms" className="hover:text-ink transition-colors">Terms</Link>
+              <Link href="/legal/privacy" className="hover:text-ink transition-colors">Privacy</Link>
+              <span className="hidden sm:inline">Built for restaurant owners who want clarity, not complexity.</span>
+            </div>
           </div>
         </div>
       </footer>
@@ -1465,7 +1503,7 @@ export default function LandingClient() {
             <Image src={lightbox.src} alt={lightbox.url} fill style={{ objectFit: 'contain', objectPosition: 'top left' }} />
           </div>
           {/* URL label */}
-          <p className="text-center text-white/30 text-[11px] font-mono mt-3">{lightbox.url}</p>
+          <p className="text-center text-white/30 text-[11px] font-mono mt-3">{lightbox.url.replace(/^tenda\.ph/, SITE_HOST)}</p>
         </div>
       </div>
     )}

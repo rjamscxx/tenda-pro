@@ -350,6 +350,102 @@
   --gradient-hero: linear-gradient(135deg, #0E0D08 0%, #16140C 50%, #0E0D08 100%);
 }
 
+/* ════════════════════ BRAND LIGHT (landing) ════════════════════
+   Tenda Light: the marketing site's own look. Warm white, near-black ink and
+   the Tenda orange as a soft gradient. Not one of the 20 dashboard themes in
+   Settings; the landing page sets it on <main> so the public site always reads
+   the same, premium way. Accent and ink shades pass WCAG AA on the canvas. */
+[data-theme="tenda-light"] {
+  --canvas:      #FBFAF8;
+  --canvas-2:    #F5F2EE;
+  --sidebar:     #F3EFEA;
+  --surface:     #FFFFFF;
+  --surface-2:   #F8F5F1;
+  --surface-3:   #F1ECE5;
+
+  --ink:         #17120D;
+  --ink-2:       #3A322B;
+  --ink-3:       #5B5249;
+  --ink-4:       #6F655B;
+
+  --hair:        #E9E3DB;
+  --hair-2:      #F1ECE5;
+
+  --accent:      #C9490A;
+  --accent-2:    #F97316;
+  --accent-dim:  rgba(234, 88, 12, 0.08);
+  --accent-tint: rgba(234, 88, 12, 0.14);
+  --accent-glow: rgba(234, 88, 12, 0.22);
+  --accent-end:  #B23E07;
+
+  --danger:      #B91C1C;
+  --danger-dim:  rgba(185, 28, 28, 0.08);
+  --warn:        #A15C07;
+  --warn-dim:    rgba(161, 92, 7, 0.10);
+  --success:     #047857;
+  --success-dim: rgba(4, 120, 87, 0.08);
+
+  --gradient-hero: linear-gradient(180deg, #FFF4EB 0%, #FBFAF8 60%);
+}
+
+/* Surfaces on the light brand theme: white cards, hairline edge and a soft,
+   warm, layered shadow in place of the dark-UI lit edge. */
+[data-theme="tenda-light"] .glass {
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  box-shadow:
+    0 1px 2px rgba(23, 18, 13, 0.04),
+    0 12px 32px -16px rgba(60, 35, 15, 0.12) !important;
+}
+[data-theme="tenda-light"] .btn-primary {
+  background: linear-gradient(180deg, #DD5A0D 0%, #C2410C 100%);
+  background-size: 100% 100%;
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(120, 45, 5, 0.20),
+    0 6px 18px -6px rgba(234, 88, 12, 0.45);
+}
+[data-theme="tenda-light"] .btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 4px rgba(120, 45, 5, 0.20),
+    0 10px 28px -8px rgba(234, 88, 12, 0.55);
+}
+
+/* Landing helpers — brand gradient text, calm hero backdrop, hover lift. */
+.lp-gradient-text {
+  background: linear-gradient(100deg, #F97316 0%, #EA580C 45%, #C2410C 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.lp-backdrop {
+  background:
+    radial-gradient(60% 50% at 85% 0%, rgba(249, 115, 22, 0.14) 0%, transparent 70%),
+    radial-gradient(45% 40% at 5% 10%, rgba(251, 191, 36, 0.10) 0%, transparent 70%),
+    radial-gradient(70% 40% at 50% 100%, rgba(249, 115, 22, 0.06) 0%, transparent 70%);
+}
+.lp-grid {
+  background-image:
+    linear-gradient(to right, rgba(23, 18, 13, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(23, 18, 13, 0.045) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+          mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+}
+.lp-lift {
+  transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.lp-lift:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--hair));
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-lift, .lp-lift:hover { transition: none; transform: none; }
+}
+
 /* ════════════════════ LIGHT THEMES (10) ════════════════════ */
 
 /* ── Light 1: Porcelain — Fine china, white + navy ───────────────────────── */

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Landing page redesigned on a light brand theme (Tenda Light): warm white canvas, orange gradient accents, calmer static backdrop, white cards with soft shadows, a dark closing call to action.
+- Theme showcase now previews the picked theme inside one dashboard card instead of recolouring the whole page, with real theme names.
+- Screenshot frames and the lightbox show the address that serves the app instead of tenda.ph.
+- Pricing is centred with the Pro plan highlighted; footer links to Terms and Privacy.
+
 ### Fixed
 - PayMongo checkout now charges the advertised prices: ₱399/month and ₱4,000/year (were ₱10 and ₱300 test amounts). Receipt name reads "Tenda Pro" instead of "Tenda Pro Pro".
 - Landing copy matches the app: 14 days of Pro at signup (was "No trial period"), 20 themes everywhere (was 21+4, 25 and 36), free plan labelled "Basic · Free" to match Settings and the FAQ.

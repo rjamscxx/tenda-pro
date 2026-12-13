@@ -1,4 +1,12 @@
 import Image from 'next/image'
+import { SITE_HOST } from '@/lib/site'
+
+// Screens are passed in with the brand path ("tenda.ph/sales"). Show them on the
+// address that actually serves the app, so the URL bar never names a site
+// that doesn't load.
+function displayUrl(url: string) {
+  return url.replace(/^tenda\.ph/, SITE_HOST)
+}
 
 interface AppFrameProps {
   children?: React.ReactNode
@@ -15,7 +23,7 @@ export default function AppFrame({ children, src, url, height = 320, natural = f
   const clickable = !!onClick
   return (
     <div
-      className={`rounded-2xl overflow-hidden border border-white/[0.07] shadow-[0_20px_60px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.08)] ${clickable ? 'cursor-zoom-in' : ''} ${className}`}
+      className={`rounded-2xl overflow-hidden border border-black/10 shadow-[0_2px_4px_rgba(23,18,13,0.06),0_24px_60px_-24px_rgba(60,30,10,0.40)] ${clickable ? 'cursor-zoom-in' : ''} ${className}`}
       onClick={onClick}
       role={clickable ? 'button' : undefined}
       tabIndex={clickable ? 0 : undefined}
@@ -43,7 +51,7 @@ export default function AppFrame({ children, src, url, height = 320, natural = f
               <rect x="1" y="4" width="7" height="6" rx="1" stroke="currentColor" strokeWidth="1.2"/>
               <path d="M3 4V3a1.5 1.5 0 0 1 3 0v1" stroke="currentColor" strokeWidth="1.2"/>
             </svg>
-            <span className="text-[10px] text-white/35 font-mono leading-none">{url}</span>
+            <span className="text-[10px] text-white/45 font-mono leading-none truncate">{displayUrl(url)}</span>
           </div>
         </div>
       </div>
@@ -51,7 +59,7 @@ export default function AppFrame({ children, src, url, height = 320, natural = f
         {src ? (
           <Image
             src={src}
-            alt={`Tenda Pro — ${url}`}
+            alt={`Tenda Pro — ${displayUrl(url)}`}
             fill
             style={{ objectFit: 'cover', objectPosition: 'top left' }}
           />
