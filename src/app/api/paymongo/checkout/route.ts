@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createCheckoutSession } from '@/lib/paymongo'
 import { requireVenue } from '@/lib/queries/auth'
+import { SITE_URL } from '@/lib/site'
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+// Falls back to the public site address, never localhost, so a missing
+// variable can't send paying customers to a dead page after checkout.
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || SITE_URL).replace(/\/+$/, '')
 
 export async function POST(req: NextRequest) {
   const { account, authUser } = await requireVenue()

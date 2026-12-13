@@ -1,8 +1,9 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { payrollRuns, payrollItems, expenses, shifts } from '@/lib/db/schema'
-import { and, eq, gte, lte, ne, sql } from 'drizzle-orm'
+import { payrollRuns, payrollItems, expenses, shifts, employees } from '@/lib/db/schema'
+import { and, eq, gte, lte, ne, sql, inArray } from 'drizzle-orm'
+import { isPro } from '@/lib/plan'
 import { requireVenue } from '@/lib/queries/auth'
 import { revalidatePath } from 'next/cache'
 
@@ -23,9 +24,22 @@ export interface PayrollRunInput {
 
 export async function createPayrollRun(input: PayrollRunInput): Promise<{ error?: string; id?: string }> {
   try {
-    const { venue } = await requireVenue()
+    const { venue, account } = await requireVenue()
+    if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
 
     if (input.items.length === 0) return { error: 'Add at least one employee to the payroll run' }
+    if (input.periodStart > input.periodEnd) return { error: 'The period must start before it ends' }
+    for (const item of input.items) {
+      if (![item.grossPay, item.deductions, item.daysWorked].every(n => Number.isFinite(n) && n >= 0)) {
+        return { error: 'Pay, deductions and days must be zero or more' }
+      }
+    }
+
+    // Every employee on the run must belong to this venue.
+    const empIds = [...new Set(input.items.map(i => i.employeeId))]
+    const owned = await db.select({ id: employees.id }).from(employees)
+      .where(and(eq(employees.venueId, venue.id), inArray(employees.id, empIds)))
+    if (owned.length !== empIds.length) return { error: 'One of those employees was not found' }
 
     const totalGross      = input.items.reduce((s, i) => s + i.grossPay, 0)
     const totalDeductions = input.items.reduce((s, i) => s + i.deductions, 0)

@@ -2,9 +2,10 @@
 
 import { db } from '@/lib/db'
 import { ingredients, auditLogs } from '@/lib/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { and, count, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro, BASIC_INGREDIENT_LIMIT } from '@/lib/plan'
 import { z } from 'zod'
 
 const IngredientSchema = z.object({
@@ -30,7 +31,15 @@ export async function addIngredient(input: {
 }) {
   const parsed = IngredientSchema.extend({ stockQty: z.number().min(0).finite() }).safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, account } = await requireVenue()
+
+  // Same Basic-plan cap as the Menu page, so it can't be skipped from here.
+  if (!isPro(account)) {
+    const [{ total }] = await db.select({ total: count() }).from(ingredients).where(eq(ingredients.venueId, venue.id))
+    if (total >= BASIC_INGREDIENT_LIMIT) {
+      return { error: `Basic plan is limited to ${BASIC_INGREDIENT_LIMIT} ingredients. Upgrade to Pro for unlimited.` }
+    }
+  }
 
   await db.insert(ingredients).values({
     venueId:           venue.id,

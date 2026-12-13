@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { employees } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro } from '@/lib/plan'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
@@ -29,7 +30,8 @@ export async function addEmployee(input: EmployeeInput): Promise<{ error?: strin
   const parsed = EmployeeSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
   try {
-    const { venue } = await requireVenue()
+    const { venue, account } = await requireVenue()
+    if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
     await db.insert(employees).values({
       venueId:       venue.id,
       fullName:      input.fullName.trim(),

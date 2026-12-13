@@ -1,16 +1,12 @@
 'use server'
 
 import { db } from '@/lib/db'
-import {
-  accounts, venues, users,
-  auditLogs, wasteLogs, recipeItems, saleItems,
-  dishes, ingredients, sales, expenses,
-  employees, payrollItems, payrollRuns,
-} from '@/lib/db/schema'
-import { eq, inArray } from 'drizzle-orm'
+import { accounts, venues, users, auditLogs } from '@/lib/db/schema'
+import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireVenue } from '@/lib/queries/auth'
+import { purgeVenue } from '@/lib/venue-purge'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isAdmin } from '@/lib/admin'
 import { z } from 'zod'
@@ -177,74 +173,24 @@ export async function downgradeTofree() {
 }
 
 export async function deleteAccount() {
-  const { authUser, venue, account } = await requireVenue()
+  const { authUser, venues: accountVenues, account } = await requireVenue()
 
-  // 1. Payroll items (restrict FK on employees — must go first)
-  const venuePayrollRuns = await db
-    .select({ id: payrollRuns.id })
-    .from(payrollRuns)
-    .where(eq(payrollRuns.venueId, venue.id))
-  if (venuePayrollRuns.length > 0) {
-    const runIds = venuePayrollRuns.map(r => r.id)
-    await db.delete(payrollItems).where(inArray(payrollItems.payrollRunId, runIds))
-  }
+  // Every venue on the account goes, not only the one that is open, and all
+  // of it happens in one transaction so a failure leaves nothing half-deleted.
+  await db.transaction(async (tx) => {
+    for (const v of accountVenues) {
+      await purgeVenue(tx, v.id)
+    }
+    // Payment history is logged against the account rather than a venue.
+    await tx.delete(auditLogs).where(eq(auditLogs.recordId, account.id))
+    await tx.delete(users).where(eq(users.accountId, account.id))
+    await tx.delete(accounts).where(eq(accounts.id, account.id))
+  })
 
-  // 2. Payroll runs
-  await db.delete(payrollRuns).where(eq(payrollRuns.venueId, venue.id))
-
-  // 3. Sale items (cascade from sales, but dish FK is set null — still safe to delete first)
-  const venueSales = await db
-    .select({ id: sales.id })
-    .from(sales)
-    .where(eq(sales.venueId, venue.id))
-  if (venueSales.length > 0) {
-    const saleIds = venueSales.map(s => s.id)
-    await db.delete(saleItems).where(inArray(saleItems.saleId, saleIds))
-  }
-
-  // 4. Recipe items (restrict FK on ingredients — must go before dishes and ingredients)
-  const venueDishes = await db
-    .select({ id: dishes.id })
-    .from(dishes)
-    .where(eq(dishes.venueId, venue.id))
-  if (venueDishes.length > 0) {
-    const dishIds = venueDishes.map(d => d.id)
-    await db.delete(recipeItems).where(inArray(recipeItems.dishId, dishIds))
-  }
-
-  // 5. Waste logs
-  await db.delete(wasteLogs).where(eq(wasteLogs.venueId, venue.id))
-
-  // 6. Audit logs
-  await db.delete(auditLogs).where(eq(auditLogs.venueId, venue.id))
-
-  // 7. Sales
-  await db.delete(sales).where(eq(sales.venueId, venue.id))
-
-  // 8. Expenses
-  await db.delete(expenses).where(eq(expenses.venueId, venue.id))
-
-  // 9. Dishes
-  await db.delete(dishes).where(eq(dishes.venueId, venue.id))
-
-  // 10. Ingredients
-  await db.delete(ingredients).where(eq(ingredients.venueId, venue.id))
-
-  // 11. Employees (payroll items already removed above)
-  await db.delete(employees).where(eq(employees.venueId, venue.id))
-
-  // 12. Venue
-  await db.delete(venues).where(eq(venues.id, venue.id))
-
-  // 13. Users row (mirrors auth.users)
-  await db.delete(users).where(eq(users.accountId, account.id))
-
-  // 14. Account
-  await db.delete(accounts).where(eq(accounts.id, account.id))
-
-  // 15. Remove Supabase auth user — must be last
+  // Remove the Supabase sign-in last, once the data is gone.
   const adminClient = createAdminClient()
-  await adminClient.auth.admin.deleteUser(authUser.id)
+  const { error } = await adminClient.auth.admin.deleteUser(authUser.id)
+  if (error) console.error('[deleteAccount] auth user delete failed:', error.message)
 
   redirect('/')
 }

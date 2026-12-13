@@ -5,6 +5,7 @@ import { venues, dishes, sales, saleItems, recipeItems, ingredients } from '@/li
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { revalidatePath } from 'next/cache'
+import { ingredientUsage } from '@/lib/stock'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -127,7 +128,7 @@ export async function confirmOnlineOrder(saleId: string): Promise<{ ok: boolean;
   if (!UUID_RE.test(saleId)) return { ok: false, error: 'Invalid order.' }
   const { venue } = await requireVenue()
 
-  await db.transaction(async tx => {
+  const confirm = db.transaction(async tx => {
     const [order] = await tx.select({ id: sales.id })
       .from(sales)
       .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id), eq(sales.isOnline, true), eq(sales.isPaid, false)))
@@ -141,23 +142,22 @@ export async function confirmOnlineOrder(saleId: string): Promise<{ ok: boolean;
       .set({ isPaid: true, kitchenStatus: 'new' })
       .where(eq(sales.id, saleId))
 
-    const dishIds = items.map(i => i.dishId).filter((x): x is string => !!x)
-    if (dishIds.length) {
-      const recipes = await tx.select({ dishId: recipeItems.dishId, ingredientId: recipeItems.ingredientId, qty: recipeItems.qty })
-        .from(recipeItems).where(inArray(recipeItems.dishId, dishIds))
-      const deductions = new Map<string, number>()
-      for (const r of recipes) {
-        const sold = items.find(i => i.dishId === r.dishId)
-        if (!sold) continue
-        deductions.set(r.ingredientId, (deductions.get(r.ingredientId) ?? 0) + Number(r.qty) * sold.qty)
-      }
-      for (const [ingredientId, deduction] of deductions) {
-        await tx.update(ingredients)
-          .set({ stockQty: sql`GREATEST('0'::numeric, ${ingredients.stockQty}::numeric - ${String(deduction)}::numeric)`, updatedAt: new Date() })
-          .where(and(eq(ingredients.id, ingredientId), eq(ingredients.venueId, venue.id)))
-      }
+    const deductions = await ingredientUsage(tx, items)
+    for (const [ingredientId, deduction] of deductions) {
+      await tx.update(ingredients)
+        .set({ stockQty: sql`GREATEST('0'::numeric, ${ingredients.stockQty}::numeric - ${String(deduction)}::numeric)`, updatedAt: new Date() })
+        .where(and(eq(ingredients.id, ingredientId), eq(ingredients.venueId, venue.id)))
     }
-  }).catch(e => { if ((e as Error).message !== 'not_found') throw e })
+  })
+
+  try {
+    await confirm
+  } catch (e) {
+    if ((e as Error).message === 'not_found') {
+      return { ok: false, error: 'That order was already confirmed or removed.' }
+    }
+    throw e
+  }
 
   revalidatePath('/sales'); revalidatePath('/inventory'); revalidatePath('/dashboard'); revalidatePath('/kds')
   return { ok: true }

@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { wasteLogs, ingredients } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { isPro } from '@/lib/plan'
 import { revalidatePath } from 'next/cache'
 
 interface WasteInput {
@@ -16,7 +17,9 @@ interface WasteInput {
 
 export async function logWaste(input: WasteInput): Promise<{ error?: string }> {
   try {
-    const { venue, dbUser } = await requireVenue()
+    const { venue, dbUser, account } = await requireVenue()
+    if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
+    if (!Number.isFinite(input.qty) || input.qty <= 0) return { error: 'Enter how much was wasted' }
 
     const [ingredient] = await db
       .select()

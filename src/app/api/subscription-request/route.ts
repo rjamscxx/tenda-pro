@@ -8,7 +8,9 @@ import { ADMIN_EMAIL } from '@/lib/admin'
 const SubReqSchema = z.object({
   fullName:   z.string().trim().min(1).max(120),
   phone:      z.string().trim().min(5).max(40),
-  email:      z.string().trim().email().max(254),
+  // Still accepted from older clients, but ignored: the request is always
+  // filed under the signed-in user's own email, the one that gets upgraded.
+  email:      z.string().trim().email().max(254).optional(),
   billing:    z.enum(['monthly', 'annual']),
   receiptUrl: z.string().url().max(2048).optional().nullable(),
 })
@@ -41,7 +43,16 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 })
   }
-  const { fullName, phone, email, billing, receiptUrl } = parsed.data
+  const { fullName, phone, billing, receiptUrl } = parsed.data
+  const email = user.email
+  if (!email) return NextResponse.json({ error: 'Your account has no email address' }, { status: 400 })
+
+  // Only accept receipts uploaded to our own storage, so the admin email never
+  // carries a link to some other site.
+  const storagePrefix = `${(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '')}/storage/v1/object/public/`
+  if (receiptUrl && !receiptUrl.startsWith(storagePrefix)) {
+    return NextResponse.json({ error: 'Please upload the receipt again' }, { status: 400 })
+  }
 
   // Source of truth = DB. Email is best-effort.
   const admin = createAdminClient()

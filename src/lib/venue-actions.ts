@@ -7,6 +7,7 @@ import { venues } from '@/lib/db/schema'
 import { eq, and, count } from 'drizzle-orm'
 import { requireVenue, ACTIVE_VENUE_COOKIE } from '@/lib/queries/auth'
 import { isPremium } from '@/lib/plan'
+import { purgeVenue } from '@/lib/venue-purge'
 import { z } from 'zod'
 
 const VenueSchema = z.object({
@@ -82,8 +83,7 @@ export async function addVenue(input: VenueInput): Promise<{ error?: string; ven
     return { venueId: created.id }
   } catch (e) {
     console.error('[addVenue]', e)
-    const detail = e instanceof Error ? e.message : String(e)
-    return { error: `Failed to create venue: ${detail}` }
+    return { error: 'Could not create the venue. Please try again.' }
   }
 }
 
@@ -101,7 +101,13 @@ export async function deleteVenue(venueId: string): Promise<{ error?: string }> 
     const target = userVenues.find(v => v.id === venueId)
     if (!target) return { error: 'Venue not found' }
 
-    await db.delete(venues).where(and(eq(venues.id, venueId), eq(venues.accountId, account.id)))
+    await db.transaction(async (tx) => {
+      // Re-check ownership inside the transaction before removing anything.
+      const [owned] = await tx.select({ id: venues.id }).from(venues)
+        .where(and(eq(venues.id, venueId), eq(venues.accountId, account.id))).limit(1)
+      if (!owned) throw new Error('Venue not found')
+      await purgeVenue(tx, venueId)
+    })
 
     // If we just deleted the active venue, clear the cookie so requireVenue
     // falls back to the oldest remaining venue
@@ -114,7 +120,6 @@ export async function deleteVenue(venueId: string): Promise<{ error?: string }> 
     return {}
   } catch (e) {
     console.error('[deleteVenue]', e)
-    const detail = e instanceof Error ? e.message : String(e)
-    return { error: `Failed to delete venue: ${detail}` }
+    return { error: 'Could not delete the venue. Please try again.' }
   }
 }

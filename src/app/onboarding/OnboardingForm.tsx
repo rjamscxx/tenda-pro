@@ -103,10 +103,8 @@ type BusinessTypeId = typeof BUSINESS_TYPES[number]['id']
 const DEFAULT_THEME = 'tenda-light'
 
 export default function OnboardingForm({
-  userId, email, contactNumber: initialContactNumber = '',
+  contactNumber: initialContactNumber = '',
 }: {
-  userId: string
-  email: string
   contactNumber?: string
 }) {
   const [businessType, setBusinessType] = useState<BusinessTypeId>('restaurant')
@@ -126,8 +124,6 @@ export default function OnboardingForm({
     setLoading(true)
     setError('')
     const result = await createVenue({
-      userId,
-      email,
       venueName,
       fullName,
       contactNumber,
