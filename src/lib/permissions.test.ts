@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canSeeFinancials, isOwner } from './permissions'
+import { canSeeFinancials, isOwner, ownerOnlyError, OWNER_ONLY } from './permissions'
 
 describe('canSeeFinancials', () => {
   it('returns true for owner', () => {
@@ -18,5 +18,14 @@ describe('isOwner', () => {
 
   it('returns false for staff', () => {
     expect(isOwner({ role: 'staff' })).toBe(false)
+  })
+})
+
+describe('ownerOnlyError', () => {
+  it('lets the owner through', () => {
+    expect(ownerOnlyError({ role: 'owner' })).toBeNull()
+  })
+  it('stops staff with a plain message', () => {
+    expect(ownerOnlyError({ role: 'staff' })).toBe(OWNER_ONLY)
   })
 })

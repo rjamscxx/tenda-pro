@@ -4,6 +4,9 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { resend, FROM_EMAIL } from '@/lib/resend'
 import { ADMIN_EMAIL } from '@/lib/admin'
+import { db } from '@/lib/db'
+import { users } from '@/lib/db/schema'
+import { eq } from 'drizzle-orm'
 
 const SubReqSchema = z.object({
   fullName:   z.string().trim().min(1).max(120),
@@ -31,6 +34,12 @@ export async function POST(req: NextRequest) {
   const userClient = await createClient()
   const { data: { user } } = await userClient.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // Staff can't change the plan; only the owner pays for the account.
+  const [me] = await db.select({ role: users.role }).from(users).where(eq(users.id, user.id)).limit(1)
+  if (me && me.role !== 'owner') {
+    return NextResponse.json({ error: 'Only the business owner can change the plan.' }, { status: 403 })
+  }
 
   let body: unknown
   try {

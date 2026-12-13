@@ -6,6 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { purgeVenue } from '@/lib/venue-purge'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isAdmin } from '@/lib/admin'
@@ -42,7 +43,9 @@ export async function updateVenue(input: {
 }) {
   const parsed = UpdateVenueSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   const name = parsed.data.name.trim()
   if (!name) return { error: 'Business name is required' }
   await db
@@ -69,7 +72,9 @@ export async function updateOnlineOrdering(input: {
 }) {
   const parsed = UpdateOnlineOrderingSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Invalid input.' }
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   await db
     .update(venues)
     .set({
@@ -95,6 +100,8 @@ const TRIAL_USED = 'Your free trial has already been used. Subscribe to keep Pro
 
 export async function startTrial(): Promise<{ error?: string }> {
   const { account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (account.trialStartedAt) return { error: TRIAL_USED }
 
   // A paid activation clears trialStartedAt (that is how the app tells a paid
@@ -213,14 +220,18 @@ export async function rejectSubscriptionRequest(requestId: string) {
 }
 
 export async function downgradeTofree() {
-  const { account } = await requireVenue()
+  const { account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   await db.update(accounts).set({ plan: 'free', planExpiresAt: null }).where(eq(accounts.id, account.id))
   revalidatePath('/settings')
   revalidatePath('/(dashboard)', 'layout')
 }
 
 export async function deleteAccount() {
-  const { authUser, venues: accountVenues, account } = await requireVenue()
+  const { authUser, venues: accountVenues, account, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   // Every venue on the account goes, not only the one that is open, and all
   // of it happens in one transaction so a failure leaves nothing half-deleted.

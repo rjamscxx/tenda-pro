@@ -18,3 +18,10 @@ export function canSeeFinancials(user: RoleHolder): boolean {
 export function isOwner(user: RoleHolder): boolean {
   return user.role === 'owner'
 }
+
+export const OWNER_ONLY = 'Only the business owner can do this.'
+
+/** Returns an error message when a staff member calls an owner-only action. */
+export function ownerOnlyError(user: RoleHolder): string | null {
+  return user.role === 'owner' ? null : OWNER_ONLY
+}

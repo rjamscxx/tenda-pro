@@ -48,7 +48,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'AI is not configured.' }, { status: 503 })
   }
 
-  const { account, venue } = await requireVenue()
+  const { account, venue, dbUser } = await requireVenue()
+  if (dbUser.role !== 'owner') {
+    return NextResponse.json({ error: 'Only the business owner can use the AI assistant.' }, { status: 403 })
+  }
 
   if (!isPremium(account)) {
     return NextResponse.json({ error: 'AI chat is a Premium feature.' }, { status: 403 })

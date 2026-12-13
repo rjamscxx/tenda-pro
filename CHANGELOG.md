@@ -8,11 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Staff logins (Pro): a Team page under People where the owner invites a cashier or kitchen lead by email, copies or cancels the sign-up link, and removes a login later. The invitee signs up with that email, confirms it, and sees "Join {business}" on the set-up page. Needs `npm run db:apply-manual` once for the new staff_invites table (0014).
 - Sample business "Kusina ni Aling Nena (Sample)": a Filipino carinderia with 20 dishes and recipes, 33 ingredients from 5 suppliers (some low or out of stock), a month of sales across dine-in, takeout and delivery with a few open tabs, expenses, 4 staff with shifts and a payroll run, waste logs and opening and closing checklists. `npm run db:seed-demo -- --email <owner email>` adds it as a separate venue on an existing account; `--fresh` rebuilds it.
 - Edit a logged sale: a pencil on each counter sale opens it in the same form to fix the channel, items, total, note or paid status. Stock follows the change, and each edit is recorded in the activity log. Online orders still change only through Confirm or Reject.
 - Reorder list on Inventory: every low or out-of-stock ingredient, grouped by supplier, with how much to order (enough to get back to twice the low-stock level) and an estimated cost. "Copy order" writes a message ready to send to the supplier, and "Mark received" opens the delivery form already filled in.
 - Receive Delivery can filter by supplier, lists low items first, and takes what was paid per line. A price updates that ingredient's cost per unit, so dish costs follow the latest price, and the delivery can be added to Expenses as one Ingredients entry.
 - Deliveries now show in the Inventory movement history alongside manual adjustments.
+
+### Security
+- Owner-only actions are now checked on the server, not just hidden: settings (except your own profile), team, employees, payroll, suppliers, menu and ingredient edits, shift edits, deleting sales, expenses and waste, close-day email, AI assistant, billing and adding or removing venues. Staff can still ring up sales, log expenses, waste and deliveries, adjust stock, mark dishes sold out, run checklists and use the kitchen screen.
+- Staff no longer see Employees, Shifts, Payroll or Suppliers (pay rates, payouts and supplier costs); those pages send them to the dashboard. Settings shows staff only their profile, appearance and install.
+- The daily digest email goes to owners only, so a staff login never gets the revenue summary.
 
 ### Changed
 - Default opening and closing checklists use wording that fits any food business (rice, containers, condiments, cooking or brewing), not only a coffee shop.

@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { shifts, employees } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { isPro } from '@/lib/plan'
 import {
   SHIFT_TYPES, type ShiftTypeKey, type ShiftStatusKey,
@@ -26,6 +27,8 @@ interface ShiftInput {
 /** Insert or update a shift for an employee on a given date. */
 export async function saveShift(input: ShiftInput) {
   const { venue, dbUser, account } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (!isPro(account)) return { error: 'This is a Pro feature. Upgrade in Settings to keep using it.' }
 
   const [emp] = await db.select()
@@ -91,7 +94,9 @@ export async function saveShift(input: ShiftInput) {
 }
 
 export async function deleteShift(shiftId: string) {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   await db.delete(shifts).where(and(eq(shifts.id, shiftId), eq(shifts.venueId, venue.id)))
   revalidatePath('/shifts')
   return { ok: true }
@@ -100,7 +105,9 @@ export async function deleteShift(shiftId: string) {
 /** Bulk clear all shifts in the active venue. Used by the "Clear log"
  *  button on the shift log — owner-only at the route level. */
 export async function clearAllShifts() {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   await db.delete(shifts).where(eq(shifts.venueId, venue.id))
   revalidatePath('/shifts')
   return { ok: true }

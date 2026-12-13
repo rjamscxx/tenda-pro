@@ -1,6 +1,7 @@
 'use server'
 
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { getTodayKpi } from '@/lib/queries/todayKpi'
 import { db } from '@/lib/db'
 import { sales, saleItems, expenses, wasteLogs, dishes } from '@/lib/db/schema'
@@ -14,7 +15,9 @@ function formatPHP(cents: number) {
 }
 
 export async function emailCloseOut() {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (!process.env.RESEND_API_KEY) {
     return { error: 'Email not configured. Set RESEND_API_KEY first.' }
   }

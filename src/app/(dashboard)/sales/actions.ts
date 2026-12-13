@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { sales, saleItems, ingredients, dishes, auditLogs } from '@/lib/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { ownerOnlyError } from '@/lib/permissions'
 import { ingredientUsage, netStockChange } from '@/lib/stock'
 import { z } from 'zod'
 
@@ -246,7 +247,9 @@ export async function settleAllUnpaid() {
 }
 
 export async function deleteSale(saleId: string) {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
 
   await db.transaction(async tx => {
     // Verify sale belongs to this venue

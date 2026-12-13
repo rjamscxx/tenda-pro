@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation'
+import { isOwner } from '@/lib/permissions'
 import { db } from '@/lib/db'
 import { payrollRuns, payrollItems, employees } from '@/lib/db/schema'
 import { eq, desc, inArray } from 'drizzle-orm'
@@ -11,7 +13,9 @@ export const revalidate = 30
 export const metadata = { title: 'Payroll — Tenda Pro' }
 
 export default async function PayrollPage() {
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  // Pay rates, payouts and supplier costs are the owner's to see.
+  if (!isOwner(dbUser)) redirect('/dashboard')
 
   if (!isPro(account)) {
     return <ProLockPage feature="Payroll" hasUsedTrial={!(await canStartTrial(account))} />

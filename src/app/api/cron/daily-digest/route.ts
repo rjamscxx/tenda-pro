@@ -144,7 +144,8 @@ export async function GET(req: NextRequest) {
       foodCostTarget: venues.foodCostTarget,
     })
     .from(accounts)
-    .innerJoin(users,  eq(users.accountId, accounts.id))
+    // Owners only: the digest shows revenue and costs, which staff don't see.
+    .innerJoin(users,  and(eq(users.accountId, accounts.id), eq(users.role, 'owner')))
     .innerJoin(venues, eq(venues.accountId, accounts.id))
     .where(isNotNull(accounts.plan))
 
