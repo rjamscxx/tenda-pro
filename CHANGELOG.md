@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deliveries now show in the Inventory movement history alongside manual adjustments.
 
 ### Security
+- Signed-out visitors are now sent to the login page before any app page loads. The old check treated every address as the public home page, so only each page's own login check stood in the way. The landing page, legal pages, the public order page, sign-in links, payment webhooks and SEO files stay open; signed-out API calls get a plain 401.
+- Email sign-in links only return to a page on Tenda Pro. A crafted link could previously send someone to another site after confirming.
 - Owner-only actions are now checked on the server, not just hidden: settings (except your own profile), team, employees, payroll, suppliers, menu and ingredient edits, shift edits, deleting sales, expenses and waste, close-day email, AI assistant, billing and adding or removing venues. Staff can still ring up sales, log expenses, waste and deliveries, adjust stock, mark dishes sold out, run checklists and use the kitchen screen.
 - Staff no longer see Employees, Shifts, Payroll or Suppliers (pay rates, payouts and supplier costs); those pages send them to the dashboard. Settings shows staff only their profile, appearance and install.
 - The daily digest email goes to owners only, so a staff login never gets the revenue summary.
