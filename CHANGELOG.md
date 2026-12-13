@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reorder list on Inventory: every low or out-of-stock ingredient, grouped by supplier, with how much to order (enough to get back to twice the low-stock level) and an estimated cost. "Copy order" writes a message ready to send to the supplier, and "Mark received" opens the delivery form already filled in.
 - Receive Delivery can filter by supplier, lists low items first, and takes what was paid per line. A price updates that ingredient's cost per unit, so dish costs follow the latest price, and the delivery can be added to Expenses as one Ingredients entry.
 - Deliveries now show in the Inventory movement history alongside manual adjustments.
+- Sales and Expenses rows say who rang up or logged each one, once the account has more than one login.
 
 ### Security
 - Signed-out visitors are now sent to the login page before any app page loads. The old check treated every address as the public home page, so only each page's own login check stood in the way. The landing page, legal pages, the public order page, sign-in links, payment webhooks and SEO files stay open; signed-out API calls get a plain 401.
@@ -21,10 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owner-only actions are now checked on the server, not just hidden: settings (except your own profile), team, employees, payroll, suppliers, menu and ingredient edits, shift edits, deleting sales, expenses and waste, close-day email, AI assistant, billing and adding or removing venues. Staff can still ring up sales, log expenses, waste and deliveries, adjust stock, mark dishes sold out, run checklists and use the kitchen screen.
 - Staff no longer see Employees, Shifts, Payroll or Suppliers (pay rates, payouts and supplier costs); those pages send them to the dashboard. Settings shows staff only their profile, appearance and install.
 - The daily digest email goes to owners only, so a staff login never gets the revenue summary.
+- Food cost on a sale is worked out on the server from the dish recipes; the browser's figure is ignored. Editing a sale keeps the cost already recorded for dishes that stay on it.
+- Staff no longer see costs, profit or edit controls: the dashboard drops profit, expenses, cashflow and close of day; Menu, Inventory and Waste hide cost per unit, estimated loss and the add, edit and delete buttons; the AI assistant and the top money ticker are owner only. Editing a past sale is owner only, like deleting one.
 
 ### Changed
+- Expenses opens on This month instead of All time.
+- Shifts' hours and pay cards follow the week shown in the grid instead of every shift ever logged.
+- Reports calls revenue minus expenses "Net Profit", matching the dashboard.
 - Default opening and closing checklists use wording that fits any food business (rice, containers, condiments, cooking or brewing), not only a coffee shop.
-- Sales loads only the chosen period (This month by default) and the newest 200 sales in it, with "Show 200 older sales" for more, so the page stays fast as history grows. The header's entry count and total still cover the whole period, and switching period remembers your last choice.
+- Sales loads only the chosen period (This month by default) and the newest 50 sales in it, with "Show 50 older sales" for more, so the page stays fast as history grows. The header's entry count and total still cover the whole period, and switching period remembers your last choice.
 - The "Pre-fill" option at sign-up now loads a starter version of the sample carinderia (menu, stock, suppliers, a week of sales and checklists) in place of the small coffee-shop demo.
 - The Settings upgrade card now says 14-day free trial, matching the trial's real length.
 - App design system v2: every button shares one 12px corner, fields match it, and keyboard focus shows a soft accent halo. Light themes get white fields, white secondary buttons and calmer, warmer shadows.
@@ -50,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Payroll runs only accept employees from the same venue, and sales only accept dishes from the same venue.
 
 ### Fixed
+- Suppliers showed 0 ingredients for every supplier; the count now reads each supplier's own ingredients.
+- The kitchen screen's "synced" time showed in UTC after a reload; it now shows local time once the page is in the browser.
+- Checklists no longer flash a React hydration error near midnight; the date header uses Manila time on both server and browser.
+- Settings said "You're on Tenda Pro Pro".
 - "Start 14-day free trial" no longer shows on locked Pro pages, Analytics or Settings for an account that has paid before. The server already refused those trials, so the button only led to an error.
 - Opening Checklists for the first time in two tabs at once, or tapping Start twice, no longer fails with a server error.
 - Checklists count "today" in the venue's own time zone instead of always Manila.

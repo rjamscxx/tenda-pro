@@ -124,11 +124,15 @@ export default function ShiftsClient({
     return null
   }
 
-  // KPI: stats across all logged shifts (matches grayscale's behavior)
+  // KPI: hours and pay for the week shown in the grid, so the cards change
+  // when the owner steps to another week.
   const stats = useMemo(() => {
-    const billable    = shifts.filter(s => s.status === 'present' || s.status === 'late')
+    const from = isoFromDate(weekDates[0])
+    const to   = isoFromDate(weekDates[6])
+    const inWeek      = shifts.filter(s => s.date >= from && s.date <= to)
+    const billable    = inWeek.filter(s => s.status === 'present' || s.status === 'late')
     const hoursLogged = billable.reduce((t, s) => t + s.hours + s.otHours - s.lateHours, 0)
-    const payOut      = shifts.reduce((t, s) => t + s.grossPay, 0)
+    const payOut      = inWeek.reduce((t, s) => t + s.grossPay, 0)
     const presentToday = shifts.filter(s => s.date === today && s.status === 'present').length
     return {
       staff:        activeEmployees.length,
@@ -136,7 +140,7 @@ export default function ShiftsClient({
       payOut,
       presentToday,
     }
-  }, [shifts, activeEmployees.length, today])
+  }, [shifts, weekDates, activeEmployees.length, today])
 
   // ─── handlers ──────────────────────────────────────────────────────────────
   function openAdd(seed?: { employeeId?: string; date?: string }) {
@@ -210,8 +214,8 @@ export default function ShiftsClient({
         {/* KPI row */}
         <section className="card-enter card-d1 grid grid-cols-2 lg:grid-cols-4 gap-3">
           <KpiCard label="Active staff"   value={String(stats.staff)} tone="accent" />
-          <KpiCard label="Hours logged"   value={`${stats.hoursLogged}h`} tone="ink" />
-          <KpiCard label="Total pay out"  value={formatCurrency(stats.payOut)} tone="danger" />
+          <KpiCard label="Hours this week" value={`${stats.hoursLogged}h`} tone="ink" />
+          <KpiCard label="Pay this week"  value={formatCurrency(stats.payOut)} tone="danger" />
           <KpiCard label="Present today"  value={String(stats.presentToday)} tone="success" />
         </section>
 

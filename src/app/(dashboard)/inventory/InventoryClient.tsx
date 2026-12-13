@@ -5,6 +5,7 @@ import Modal from '@/components/ui/Modal'
 import { adjustStock, addIngredient, updateIngredient, deleteIngredient, bulkReceiveStock } from './actions'
 import { formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
+import { useIsOwner } from '@/components/ui/Role'
 import { buildReorderGroups, buildOrderMessage, suggestedOrderQty } from '@/lib/reorder'
 
 const UNITS = ['kg', 'g', 'L', 'mL', 'pcs', 'box', 'bag', 'bottle', 'pack', 'can', 'jar', 'loaf']
@@ -86,6 +87,7 @@ export default function InventoryClient({
   const [search, setSearch] = useState('')
 
   // Add ingredient modal
+  const isOwner = useIsOwner()
   const [addOpen, setAddOpen] = useState(false)
   const [addLoading, setAddLoading] = useState(false)
   const [addError, setAddError] = useState('')
@@ -270,7 +272,9 @@ export default function InventoryClient({
   }
 
   function exportCSV() {
-    const header = 'Name,Unit,Stock Qty,Low Stock Threshold,Cost Per Unit (₱),Status'
+    const header = isOwner
+      ? 'Name,Unit,Stock Qty,Low Stock Threshold,Cost Per Unit (₱),Status'
+      : 'Name,Unit,Stock Qty,Low Stock Threshold,Status'
     const lines = ingredients.map(i => {
       const status = stockStatus(i.stockQty, i.lowStockThreshold)
       return [
@@ -278,7 +282,7 @@ export default function InventoryClient({
         i.unit,
         fmtQty(i.stockQty),
         fmtQty(i.lowStockThreshold),
-        (i.costPerUnit / 100).toFixed(2),
+        ...(isOwner ? [(i.costPerUnit / 100).toFixed(2)] : []),
         STATUS_LABEL[status],
       ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
     })
@@ -380,11 +384,11 @@ export default function InventoryClient({
             >
               🔒 Upgrade for more
             </a>
-          ) : (
+          ) : isOwner ? (
             <button onClick={() => setAddOpen(true)} className="px-4 py-2 btn-primary rounded-lg">
               + Add ingredient
             </button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -452,7 +456,7 @@ export default function InventoryClient({
                   <th className="px-6 py-3 text-left text-[11px] font-medium text-ink-4 uppercase tracking-wider">Ingredient</th>
                   <th className="px-6 py-3 text-right text-[11px] font-medium text-ink-4 uppercase tracking-wider tabular">In Stock</th>
                   <th className="px-6 py-3 text-right text-[11px] font-medium text-ink-4 uppercase tracking-wider tabular">Threshold</th>
-                  <th className="px-6 py-3 text-right text-[11px] font-medium text-ink-4 uppercase tracking-wider tabular">Cost / Unit</th>
+                  {isOwner && <th className="px-6 py-3 text-right text-[11px] font-medium text-ink-4 uppercase tracking-wider tabular">Cost / Unit</th>}
                   <th className="px-6 py-3 text-center text-[11px] font-medium text-ink-4 uppercase tracking-wider">Status</th>
                   <th className="px-3 py-3 w-24" />
                 </tr>
@@ -503,9 +507,11 @@ export default function InventoryClient({
                           ? <>{fmtQty(ing.lowStockThreshold)} <span className="text-ink-4 text-xs uppercase tracking-wider">{ing.unit}</span></>
                           : <span className="text-ink-4">—</span>}
                       </td>
-                      <td className="px-6 py-3.5 text-right tabular text-ink-3">
-                        {ing.costPerUnit > 0 ? formatCurrency(ing.costPerUnit) : <span className="text-ink-4">—</span>}
-                      </td>
+                      {isOwner && (
+                        <td className="px-6 py-3.5 text-right tabular text-ink-3">
+                          {ing.costPerUnit > 0 ? formatCurrency(ing.costPerUnit) : <span className="text-ink-4">—</span>}
+                        </td>
+                      )}
                       <td className="px-6 py-3.5 text-center">
                         <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${STATUS_BADGE[status]}`}>
                           {STATUS_LABEL[status]}
@@ -513,7 +519,7 @@ export default function InventoryClient({
                       </td>
                       <td className="px-3 py-3.5">
                         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                          <button
+                          {isOwner && <button
                             onClick={() => openEditIng(ing)}
                             className="text-ink-4 hover:text-accent transition-colors active:scale-[0.9] p-1 rounded"
                             aria-label="Edit"
@@ -521,14 +527,14 @@ export default function InventoryClient({
                             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                               <path d="M9.5 2.5l2 2L4.5 11.5H2.5v-2L9.5 2.5z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                             </svg>
-                          </button>
+                          </button>}
                           <button
                             onClick={() => openAdjust(ing)}
                             className="text-xs px-2.5 py-1 rounded-md bg-surface-3 text-ink-3 hover:bg-accent hover:text-canvas transition-colors active:scale-[0.95] font-medium"
                           >
                             Adjust
                           </button>
-                          <button
+                          {isOwner && <button
                             onClick={() => handleDelete(ing.id)}
                             className="text-ink-4 hover:text-danger transition-colors active:scale-[0.9] p-1 rounded"
                             aria-label="Delete"
@@ -536,7 +542,7 @@ export default function InventoryClient({
                             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                               <path d="M2 3.5h10M5.5 3.5V2.5a.5.5 0 01.5-.5h2a.5.5 0 01.5.5v1M5.5 6v4M8.5 6v4M3 3.5l.7 7.2A1 1 0 004.7 12h4.6a1 1 0 001-.9L11 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                             </svg>
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>
@@ -833,7 +839,7 @@ export default function InventoryClient({
                   <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-hair">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-ink truncate">{g.supplierName}</p>
-                      {g.estTotal > 0 && <p className="text-[11px] text-ink-4 tabular">About {formatCurrency(g.estTotal)}</p>}
+                      {isOwner && g.estTotal > 0 && <p className="text-[11px] text-ink-4 tabular">About {formatCurrency(g.estTotal)}</p>}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button

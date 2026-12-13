@@ -129,7 +129,7 @@ export default function ReportsClient({ months, currentMonth }: Props) {
       ['Revenue', fmt(data.revenue)],
       ['Total Expenses', fmt(data.expenses)],
       ['Waste Cost', fmt(data.wasteTotal)],
-      ['Gross Profit', fmt(data.profit)],
+      ['Net Profit', fmt(data.profit)],
       ['Gross Margin', data.margin !== null ? `${data.margin.toFixed(1)}%` : '—'],
       [],
       ['EXPENSES BY CATEGORY', 'Amount (₱)'],
@@ -240,7 +240,7 @@ export default function ReportsClient({ months, currentMonth }: Props) {
         <div className="glass card-glow lift rounded-xl p-4 space-y-2.5 relative overflow-hidden">
           <div className={`absolute inset-x-0 top-0 h-[2px] ${data.profit >= 0 ? 'bg-success' : 'bg-danger'}`} />
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-medium text-ink-3 uppercase tracking-widest">Gross Profit</p>
+            <p className="text-[11px] font-medium text-ink-3 uppercase tracking-widest">Net Profit</p>
             <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${data.profit >= 0 ? 'bg-success/12 text-success' : 'bg-danger/12 text-danger'}`}>
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
                 <path d="M1.5 10V7.5M4 10V5M6.5 10V7M9 10V3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>

@@ -5,8 +5,8 @@ import { db } from '@/lib/db'
 import { sales, saleItems, ingredients, dishes, auditLogs } from '@/lib/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
-import { ownerOnlyError } from '@/lib/permissions'
-import { ingredientUsage, netStockChange } from '@/lib/stock'
+import { canSeeFinancials, ownerOnlyError } from '@/lib/permissions'
+import { ingredientUsage, netStockChange, recipeCostByDish } from '@/lib/stock'
 import { z } from 'zod'
 
 const MAX_LINES = 100
@@ -19,7 +19,9 @@ const SaleSchema = z.object({
     dishId:    z.string().uuid(),
     qty:       z.number().int().min(1).max(1000),
     unitPrice: z.number().int().min(0),
-    unitCost:  z.number().int().min(0),
+    // Ignored: the server works out each line's food cost from the recipe.
+    // Still accepted so an open tab from an older page can submit.
+    unitCost:  z.number().int().min(0).optional(),
   })).max(MAX_LINES, 'That order has too many lines.'),
   isPaid:        z.boolean().optional(),
   customerName:  z.string().max(80).optional(),
@@ -30,7 +32,7 @@ interface OrderItem {
   dishId: string
   qty: number
   unitPrice: number  // cents
-  unitCost: number   // cents
+  unitCost?: number  // ignored; the server costs each line from the recipe
 }
 
 interface SaleInput {
@@ -73,13 +75,14 @@ export async function logSale(raw: SaleInput) {
       .returning({ id: sales.id })
 
     if (input.items.length > 0) {
+      const costs = await recipeCostByDish(tx, input.items.map(i => i.dishId))
       await tx.insert(saleItems).values(
         input.items.map(item => ({
           saleId:    saleRow.id,
           dishId:    item.dishId,
           qty:       item.qty,
           unitPrice: item.unitPrice,
-          unitCost:  item.unitCost,
+          unitCost:  costs.get(item.dishId) ?? 0,
         }))
       )
 
@@ -118,6 +121,10 @@ type EditSaleInput = Pick<SaleInput, 'channel' | 'total' | 'note' | 'items' | 'i
  */
 export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ error?: string }> {
   const { dbUser, venue } = await requireVenue()
+  // Changing a past sale changes the day's takings, so it's the owner's call,
+  // like deleting one. Staff ring up a new sale instead.
+  const ownerErr = ownerOnlyError(dbUser)
+  if (ownerErr) return { error: ownerErr }
   if (!z.string().uuid().safeParse(saleId).success) return { error: 'Sale not found.' }
   const parsed = EditSaleSchema.safeParse(raw)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the sale and try again.' }
@@ -138,7 +145,7 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
     if (sale.isOnline) return { error: 'Online orders change only through Confirm or Reject.' }
 
     const oldItems = await tx
-      .select({ dishId: saleItems.dishId, qty: saleItems.qty })
+      .select({ dishId: saleItems.dishId, qty: saleItems.qty, unitCost: saleItems.unitCost })
       .from(saleItems)
       .where(eq(saleItems.saleId, saleId))
 
@@ -155,6 +162,12 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
           .where(and(eq(ingredients.id, ingredientId), eq(ingredients.venueId, venue.id)))
       }
 
+      // A dish already on the sale keeps the cost it was sold at; a dish added
+      // in the edit is costed from today's recipe.
+      const keptCost = new Map<string, number>()
+      for (const o of oldItems) if (o.dishId && !keptCost.has(o.dishId)) keptCost.set(o.dishId, o.unitCost)
+      const fresh = await recipeCostByDish(tx, input.items.map(i => i.dishId).filter(id => !keptCost.has(id)))
+
       await tx.delete(saleItems).where(eq(saleItems.saleId, saleId))
       if (input.items.length > 0) {
         await tx.insert(saleItems).values(input.items.map(item => ({
@@ -162,7 +175,7 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
           dishId:    item.dishId,
           qty:       item.qty,
           unitPrice: item.unitPrice,
-          unitCost:  item.unitCost,
+          unitCost:  keptCost.get(item.dishId) ?? fresh.get(item.dishId) ?? 0,
         })))
       }
     }
@@ -193,8 +206,9 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
 }
 
 export async function getSaleItems(saleId: string) {
-  const { venue } = await requireVenue()
-  return db
+  const { venue, dbUser } = await requireVenue()
+  if (!z.string().uuid().safeParse(saleId).success) return []
+  const rows = await db
     .select({
       id:        saleItems.id,
       dishName:  dishes.name,
@@ -206,6 +220,8 @@ export async function getSaleItems(saleId: string) {
     .leftJoin(dishes, eq(saleItems.dishId, dishes.id))
     .innerJoin(sales, eq(saleItems.saleId, sales.id))
     .where(and(eq(saleItems.saleId, saleId), eq(sales.venueId, venue.id)))
+  // Food cost is the owner's to see.
+  return canSeeFinancials(dbUser) ? rows : rows.map(r => ({ ...r, unitCost: 0 }))
 }
 
 /**

@@ -421,7 +421,7 @@ export default async function DashboardPage() {
             <p className="text-sm text-ink-4 mt-0.5">{todayStr}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <EodSummary
+            {showFin && <EodSummary
               venueName={venue.name}
               revenueToday={revenueToday}
               expensesToday={todayExpenses}
@@ -433,7 +433,7 @@ export default async function DashboardPage() {
                 totalRevenue: Number(d.totalRevenue),
               }))}
               todayStr={todayStr}
-            />
+            />}
             <Link
               href="/sales?log=1"
               className="flex-1 sm:flex-none px-4 py-2 btn-primary rounded-lg text-sm flex items-center justify-center gap-2"
@@ -693,7 +693,8 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      {/* Monthly P&L summary */}
+      {/* Monthly P&L summary — owner only (expenses and net profit) */}
+      {showFin && (
       <div className="card-enter card-d2 glass card-glow lift rounded-xl overflow-hidden">
         <div className="px-5 py-3 border-b border-hair flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -753,6 +754,7 @@ export default async function DashboardPage() {
           )}
         </div>
       </div>
+      )}
 
       {/* Week over Week */}
       <div className="card-enter card-d3 glass card-glow lift rounded-xl overflow-hidden">
@@ -798,7 +800,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Budget progress */}
-      {(revenueGoal > 0 || expenseBudget > 0) && (
+      {(revenueGoal > 0 || (showFin && expenseBudget > 0)) && (
         <div className="card-enter card-d3 grid grid-cols-1 sm:grid-cols-2 gap-3">
           {revenueGoal > 0 && revGoalPct !== null && (
             <div className="glass rounded-xl px-4 py-3 space-y-2">
@@ -819,7 +821,7 @@ export default async function DashboardPage() {
               </p>
             </div>
           )}
-          {expenseBudget > 0 && expBudgetPct !== null && (
+          {showFin && expenseBudget > 0 && expBudgetPct !== null && (
             <div className="glass rounded-xl px-4 py-3 space-y-2">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-medium text-ink-3 uppercase tracking-widest">Expense Budget</p>
@@ -878,9 +880,10 @@ export default async function DashboardPage() {
       )}
 
       {/* Chart + right column (Top Sellers + Channel Breakdown) */}
-      <div className="card-enter card-d5 grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className={`card-enter card-d5 grid grid-cols-1 ${showFin ? 'lg:grid-cols-3' : ''} gap-4`}>
 
-        {/* Cashflow chart */}
+        {/* Cashflow chart — owner only (shows expenses) */}
+        {showFin && (
         <div className="lg:col-span-2 glass card-glow lift rounded-xl p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div>
@@ -909,11 +912,12 @@ export default async function DashboardPage() {
           </div>
           <CashflowChart data={chartData} />
         </div>
+        )}
 
         {/* Right column — Top Sellers + Channel Breakdown stacked */}
-        <div className="flex flex-col gap-4">
+        <div className={showFin ? 'flex flex-col gap-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
 
-          {/* Top sellers by gross profit */}
+          {/* Top sellers: by gross profit for the owner, by sales for staff */}
           <div className="glass card-glow lift rounded-xl p-4 space-y-3 flex-1">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -922,9 +926,9 @@ export default async function DashboardPage() {
                     <path d="M5.5 1l1.1 3.4H10L7.2 6.5l1.1 3.4L5.5 8 2.7 9.9l1.1-3.4L1 4.4h3.4z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"/>
                   </svg>
                 </div>
-                <p className="text-[11px] font-semibold text-ink-3 uppercase tracking-widest">Today&apos;s Top by Profit</p>
+                <p className="text-[11px] font-semibold text-ink-3 uppercase tracking-widest">{showFin ? <>Today&apos;s Top by Profit</> : <>Today&apos;s Top Sellers</>}</p>
               </div>
-              <span className="text-[9px] text-ink-4 uppercase tracking-wider font-medium">gross ₱</span>
+              {showFin && <span className="text-[9px] text-ink-4 uppercase tracking-wider font-medium">gross ₱</span>}
             </div>
             {topDishesRows.length > 0 ? (
               <div className="space-y-2.5">
@@ -939,8 +943,8 @@ export default async function DashboardPage() {
                       <span className="flex-1 text-[13px] text-ink truncate">{dish.dishName}</span>
                       <span className="text-[11px] tabular text-ink-4 shrink-0">{Number(dish.totalQty)}×</span>
                       <div className="text-right shrink-0">
-                        <span className="text-[13px] tabular font-semibold text-accent block">{formatCurrency(gp)}</span>
-                        {gpPct !== null && cogs > 0 && (
+                        <span className="text-[13px] tabular font-semibold text-accent block">{formatCurrency(showFin ? gp : rev)}</span>
+                        {showFin && gpPct !== null && cogs > 0 && (
                           <span className={`text-[9px] tabular ${gpPct < 30 ? 'text-warn' : 'text-ink-4'}`}>{gpPct}%</span>
                         )}
                       </div>
@@ -1046,7 +1050,7 @@ export default async function DashboardPage() {
       </div>
 
       {/* Expense breakdown by category */}
-      {expenseCategories.length > 0 && (
+      {showFin && expenseCategories.length > 0 && (
         <div className="card-enter card-d7 glass card-glow lift rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">

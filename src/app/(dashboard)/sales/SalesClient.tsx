@@ -8,6 +8,7 @@ import { confirmOnlineOrder, rejectOnlineOrder } from '@/app/m/[venueId]/actions
 import { formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import { useIsOwner } from '@/components/ui/Role'
 
 const CHANNELS = [
   { value: 'dine_in',  label: 'Dine-in' },
@@ -48,6 +49,7 @@ interface Sale {
   total:        number
   note:         string | null
   customerName: string | null
+  soldBy:       string | null
   soldAt:       Date | string
   isPaid:       boolean
   isOnline:     boolean
@@ -241,6 +243,7 @@ export default function SalesClient({
   openTabs: { count: number; total: number }
   hasAnySales: boolean
 }) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -641,6 +644,9 @@ export default function SalesClient({
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${CHANNEL_BADGE[sale.channel] ?? 'bg-surface-3 text-ink-3'}`}>
                       {CHANNELS.find(c => c.value === sale.channel)?.label ?? sale.channel}
                     </span>
+                    {sale.soldBy && (
+                      <span className="text-xs text-ink-4">by {sale.soldBy}</span>
+                    )}
 
                     {/* Paid/Unpaid status — toggle on click. Unpaid rows also
                         get a dedicated "Mark paid" CTA next to it for speed. */}
@@ -676,7 +682,7 @@ export default function SalesClient({
                       {formatCurrency(sale.total)}
                     </span>
 
-                    {!sale.isOnline && (
+                    {isOwner && !sale.isOnline && (
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); openEdit(sale) }}
@@ -689,6 +695,7 @@ export default function SalesClient({
                         </svg>
                       </button>
                     )}
+                    {isOwner && (
                     <button
                       onClick={(e) => { e.stopPropagation(); handleDelete(sale.id) }}
                       className={`transition-colors p-1 rounded text-xs font-semibold ${
@@ -704,6 +711,7 @@ export default function SalesClient({
                         </svg>
                       )}
                     </button>
+                    )}
                   </header>
 
                   {/* Items breakdown — inline, no click required */}

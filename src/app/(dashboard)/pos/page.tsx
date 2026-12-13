@@ -1,3 +1,4 @@
+import { canSeeFinancials } from '@/lib/permissions'
 import { db } from '@/lib/db'
 import { dishes, ingredients } from '@/lib/db/schema'
 import { eq, asc, and, count } from 'drizzle-orm'
@@ -9,7 +10,9 @@ export const revalidate = 30
 export const metadata = { title: 'POS — Tenda Pro' }
 
 export default async function POSPage() {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  // Food cost only reaches the owner's browser.
+  const showFin = canSeeFinancials(dbUser)
 
   const [dishRows, [ingredientCount]] = await Promise.all([
     db.query.dishes.findMany({
@@ -75,7 +78,7 @@ export default async function POSPage() {
       name:        d.name,
       category:    d.category,
       price:       d.price,
-      foodCost:    Math.round(cost),
+      foodCost:    showFin ? Math.round(cost) : 0,
       soldOutDate: d.soldOutDate ?? null,
     }
   })

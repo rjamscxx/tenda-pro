@@ -10,6 +10,7 @@ import TodayTicker from '@/components/layout/TodayTicker'
 import AiChatWidget from '@/components/layout/AiChatWidget'
 import CommandPalette from '@/components/layout/CommandPalette'
 import { ToastProvider } from '@/components/ui/Toast'
+import { RoleProvider } from '@/components/ui/Role'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { venue, venues, dbUser, account, authUser } = await requireVenue()
@@ -32,13 +33,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   return (
+    <RoleProvider role={dbUser.role}>
     <ToastProvider>
       <div className="flex h-full">
         <MobileNav venueName={venue.name} venues={venueList} activeVenueId={venue.id} fullName={dbUser.fullName ?? ''} role={dbUser.role} isPro={pro} isPremium={premium} isAdmin={isAdmin(authUser)} pendingSubRequests={pendingSubRequests} />
         <main className="flex-1 flex flex-col min-w-0 overflow-y-auto dashboard-bg">
           <div className="lg:hidden h-12 w-full shrink-0" />
           {trialActive && daysLeft !== null && <TrialBanner daysLeft={daysLeft} />}
-          <TodayTicker venueId={venue.id} />
+          {/* Net profit and the close-out link are the owner's. */}
+          {dbUser.role === 'owner' && <TodayTicker venueId={venue.id} />}
           <PageTransition>{children}</PageTransition>
         </main>
       </div>
@@ -47,7 +50,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {/* Widget only mounts when both: account is Premium AND ANTHROPIC_API_KEY is
           configured on the server. Lets us ship the code without lighting the
           feature up until Anthropic credits are loaded. */}
-      {premium && !!process.env.ANTHROPIC_API_KEY && <AiChatWidget />}
+      {premium && dbUser.role === 'owner' && !!process.env.ANTHROPIC_API_KEY && <AiChatWidget />}
     </ToastProvider>
+    </RoleProvider>
   )
 }

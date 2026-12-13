@@ -946,7 +946,7 @@ export default function SettingsClient({ initialTheme, plan, planExpiresAt, tria
               {effectivePlan === 'pro'
                 ? isOnTrial
                   ? `Pro trial — ${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'} remaining.`
-                  : 'You\'re on Tenda Pro Pro — all features unlocked.'
+                  : 'You\'re on Tenda Pro — all features unlocked.'
                 : 'You\'re on the Basic plan.'}
             </p>
           </div>

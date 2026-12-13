@@ -31,7 +31,7 @@ export default async function SuppliersPage() {
         notes:       suppliers.notes,
         ingredientCount: sql<number>`(
           select count(*) from ingredients
-          where ingredients.supplier_id = ${suppliers.id}
+          where ingredients.supplier_id = "suppliers"."id"
         )`.mapWith(Number),
       })
       .from(suppliers)

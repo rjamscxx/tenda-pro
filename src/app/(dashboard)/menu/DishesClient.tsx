@@ -7,6 +7,7 @@ import { createDish, updateDish, deleteDish, saveRecipe, toggleDishActive, toggl
 import { formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import { useIsOwner } from '@/components/ui/Role'
 
 const DISH_CATEGORIES = ['Mains', 'Starters', 'Sides', 'Drinks', 'Desserts', 'Snacks', 'Other']
 
@@ -78,6 +79,7 @@ export default function DishesClient({
   showFinancials?: boolean
   dishLimit?: number
 }) {
+  const isOwner = useIsOwner()
   const toast = useToast()
   const searchParams = useSearchParams()
   const [dishOpen, setDishOpen] = useState(() => searchParams.get('add') === '1')
@@ -194,7 +196,7 @@ export default function DishesClient({
             🔒 Upgrade for more
           </a>
         ) : (
-          <button onClick={openAddDish} className="px-4 py-2 btn-primary rounded-lg">
+          isOwner && <button onClick={openAddDish} className="px-4 py-2 btn-primary rounded-lg">
             + Add dish
           </button>
         )}
@@ -212,7 +214,7 @@ export default function DishesClient({
             }
             title="No dishes yet"
             body="Add your menu items, attach ingredients, and Tenda Pro calculates your food cost and gross margin automatically."
-            action={{ label: '+ Add dish', onClick: openAddDish }}
+            action={isOwner ? { label: '+ Add dish', onClick: openAddDish } : undefined}
           />
         ) : (
           <table className="w-full text-sm">
@@ -258,6 +260,7 @@ export default function DishesClient({
                       </td>
                     </>)}
                     <td className="px-6 py-3.5 text-center">
+                      {isOwner ? (
                       <button
                         onClick={() => toggleDishActive(dish.id)}
                         title={dish.isActive ? 'Deactivate dish' : 'Activate dish'}
@@ -269,6 +272,9 @@ export default function DishesClient({
                           dish.isActive ? 'translate-x-4' : 'translate-x-1'
                         }`} />
                       </button>
+                      ) : (
+                        <span className="text-[11px] text-ink-4">{dish.isActive ? 'On menu' : 'Off menu'}</span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-center">
                       <button
@@ -285,12 +291,15 @@ export default function DishesClient({
                     </td>
                     <td className="px-2 py-3.5">
                       <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-all">
+                        {isOwner && (
                         <button
                           onClick={() => openRecipeEditor(dish)}
                           className="text-xs text-ink-3 hover:text-accent transition-colors px-2.5 py-1 rounded-md border border-hair hover:border-accent whitespace-nowrap font-medium"
                         >
                           Recipe
                         </button>
+                        )}
+                        {isOwner && (
                         <button
                           onClick={() => openEditDish(dish)}
                           className="text-ink-4 hover:text-accent transition-colors p-1 rounded"
@@ -299,6 +308,8 @@ export default function DishesClient({
                             <path d="M9.5 2.5l2 2-7 7H2.5v-2l7-7z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                           </svg>
                         </button>
+                        )}
+                        {isOwner && (
                         <button
                           onClick={() => handleDeleteDish(dish.id, dish.name)}
                           className="text-ink-4 hover:text-danger transition-colors p-1 rounded"
@@ -307,6 +318,7 @@ export default function DishesClient({
                             <path d="M2 3.5h10M5.5 3.5V2.5a.5.5 0 01.5-.5h2a.5.5 0 01.5.5v1M5.5 6v4M8.5 6v4M3 3.5l.7 7.2A1 1 0 004.7 12h4.6a1 1 0 001-.9L11 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
                           </svg>
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>
