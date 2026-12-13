@@ -5,6 +5,7 @@ import { and, eq, gte, lt, desc, sql, isNotNull } from 'drizzle-orm'
 import { isPro as isPremium } from '@/lib/plan'
 import { resend, FROM_EMAIL } from '@/lib/resend'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
+import { SITE_URL } from '@/lib/site'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -102,7 +103,7 @@ function renderDigestHtml(d: DigestData): string {
         </td></tr>
 
         <tr><td style="padding:20px 28px;background:#0a0a0a;border-top:1px solid #262626;text-align:center">
-          <a href="https://tenda.ph/dashboard" style="display:inline-block;background:#fafafa;color:#0a0a0a;padding:10px 20px;border-radius:10px;text-decoration:none;font-size:13px;font-weight:600">Open dashboard →</a>
+          <a href="${SITE_URL}/dashboard" style="display:inline-block;background:#fafafa;color:#0a0a0a;padding:10px 20px;border-radius:10px;text-decoration:none;font-size:13px;font-weight:600">Open dashboard →</a>
           <p style="margin:14px 0 0;color:#525252;font-size:11px">Premium digest · Tenda Pro</p>
         </td></tr>
       </table>

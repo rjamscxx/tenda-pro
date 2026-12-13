@@ -9,8 +9,8 @@ function authHeader(): string {
 }
 
 export const PLAN_AMOUNTS = {
-  pro_monthly: 1000,   // ₱10/mo (test)
-  pro_annual:  30000,  // ₱300/yr (test)
+  pro_monthly: 39900,   // ₱399/mo (centavos)
+  pro_annual:  400000,  // ₱4,000/yr (centavos)
 }
 
 export async function createCheckoutSession(opts: {
@@ -22,10 +22,10 @@ export async function createCheckoutSession(opts: {
 }): Promise<string> {
   const key = opts.billing === 'annual' ? 'pro_annual' : 'pro_monthly'
   const amount = PLAN_AMOUNTS[key]
-  const label = opts.billing === 'annual' ? 'Tenda Pro Pro (Annual)' : 'Tenda Pro Pro (Monthly)'
+  const label = opts.billing === 'annual' ? 'Tenda Pro (Annual)' : 'Tenda Pro (Monthly)'
   const description = opts.billing === 'annual'
     ? 'Annual subscription — all Pro features (₱4,000/year, save ₱788)'
-    : 'Monthly subscription — all Pro features (test)'
+    : 'Monthly subscription — all Pro features (₱399/month)'
 
   const res = await fetch(`${PAYMONGO_BASE}/checkout_sessions`, {
     method: 'POST',
@@ -50,7 +50,7 @@ export async function createCheckoutSession(opts: {
           cancel_url: opts.cancelUrl,
           metadata: { account_id: opts.accountId },
           send_email_receipt: true,
-          statement_descriptor: 'Tenda Pro Pro',
+          statement_descriptor: 'TENDA PRO',
           description: `${label} Subscription`,
         },
       },

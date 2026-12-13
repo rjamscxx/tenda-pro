@@ -111,17 +111,6 @@ export async function startTrial() {
   revalidatePath('/payroll')
 }
 
-export async function activatePlan(plan: 'pro' | 'premium') {
-  const { account } = await requireVenue()
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-  await db.update(accounts).set({ plan, planExpiresAt: expiresAt }).where(eq(accounts.id, account.id))
-  revalidatePath('/settings')
-  revalidatePath('/(dashboard)', 'layout')
-  revalidatePath('/employees')
-  revalidatePath('/waste')
-  revalidatePath('/payroll')
-}
-
 export async function activateSubscriptionRequest(requestId: string, userEmail: string) {
   const { authUser } = await requireVenue()
   if (!isAdmin(authUser)) throw new Error('Unauthorized')

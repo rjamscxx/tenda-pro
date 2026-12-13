@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from 'next/font/google'
 import './globals.css'
 import ServiceWorkerRegistrar from '@/components/layout/ServiceWorkerRegistrar'
 import AppIntro from '@/components/layout/AppIntro'
+import { SITE_URL } from '@/lib/site'
 
 // Geist Sans is the UI face — clean, modern, ownable without being loud, and a
 // perfect pair with Geist Mono (used for all numbers). The Apple system stack
@@ -11,8 +12,6 @@ import AppIntro from '@/components/layout/AppIntro'
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'], display: 'swap' })
 const geistMono = Geist_Mono({ variable: '--font-mono', subsets: ['latin'], display: 'swap' })
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://tenda.ph'
 const TITLE = 'Tenda Pro — Know your margins. Run your kitchen.'
 const DESCRIPTION =
   'The all-in-one operating dashboard for restaurant and café owners in the Philippines. Track sales, cost recipes, manage staff, and watch inventory — without spreadsheets.'

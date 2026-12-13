@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { createOnlineOrder } from './actions'
+import { SITE_URL } from '@/lib/site'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -267,7 +268,7 @@ export default function OrderClient({
           </p>
           <p className="text-[10px] text-ink-4">
             powered by{' '}
-            <a href="https://tenda.ph" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline underline-offset-2">
+            <a href={SITE_URL} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline underline-offset-2">
               Tenda Pro
             </a>
           </p>
