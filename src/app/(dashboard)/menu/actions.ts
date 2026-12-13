@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { ingredients } from '@/lib/db/schema'
 import { and, count, eq } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
+import { deleteIngredientForVenue } from '@/lib/ingredient-delete'
 import { isPro, BASIC_INGREDIENT_LIMIT } from '@/lib/plan'
 
 interface IngredientInput {
@@ -61,12 +62,11 @@ export async function updateIngredient(id: string, input: IngredientInput) {
   revalidatePath('/menu')
 }
 
-export async function deleteIngredient(id: string) {
+export async function deleteIngredient(id: string): Promise<{ error?: string }> {
   const { venue } = await requireVenue()
-
-  await db.delete(ingredients).where(
-    and(eq(ingredients.id, id), eq(ingredients.venueId, venue.id))
-  )
-
+  const res = await deleteIngredientForVenue(venue.id, id)
+  if (res.error) return res
   revalidatePath('/menu')
+  revalidatePath('/inventory')
+  return {}
 }

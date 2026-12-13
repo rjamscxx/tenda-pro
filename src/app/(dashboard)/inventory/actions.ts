@@ -1,10 +1,11 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { ingredients, auditLogs } from '@/lib/db/schema'
+import { ingredients, auditLogs, expenses } from '@/lib/db/schema'
 import { and, count, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { requireVenue } from '@/lib/queries/auth'
+import { deleteIngredientForVenue } from '@/lib/ingredient-delete'
 import { isPro, BASIC_INGREDIENT_LIMIT } from '@/lib/plan'
 import { z } from 'zod'
 
@@ -51,6 +52,7 @@ export async function addIngredient(input: {
   })
 
   revalidatePath('/inventory')
+  revalidatePath('/dashboard')
 }
 
 export async function updateIngredient(id: string, input: {
@@ -82,43 +84,102 @@ export async function updateIngredient(id: string, input: {
   return {}
 }
 
-export async function deleteIngredient(ingredientId: string) {
+export async function deleteIngredient(ingredientId: string): Promise<{ error?: string }> {
   const { venue } = await requireVenue()
-
-  await db
-    .delete(ingredients)
-    .where(and(eq(ingredients.id, ingredientId), eq(ingredients.venueId, venue.id)))
-
+  const res = await deleteIngredientForVenue(venue.id, ingredientId)
+  if (res.error) return res
   revalidatePath('/inventory')
+  revalidatePath('/menu')
+  return {}
 }
 
-export async function bulkReceiveStock(items: Array<{ ingredientId: string; qty: number }>) {
+const ReceiveSchema = z.object({
+  items: z.array(z.object({
+    ingredientId: z.string().uuid(),
+    qty:          z.number().finite().positive().max(1_000_000),
+    totalCost:    z.number().int().min(0).max(1_000_000_000).optional(), // cents paid for this line
+  })).min(1, 'Enter at least one quantity.').max(200),
+  logExpense: z.boolean().default(false),
+  vendor:     z.string().trim().max(120).optional(),
+})
+
+/**
+ * Receive a delivery. Adds the quantities to stock and, where the owner typed
+ * what each line cost, updates that ingredient's cost per unit so dish costing
+ * follows the latest price. Optionally logs the whole delivery as one
+ * Ingredients expense.
+ */
+export async function bulkReceiveStock(input: z.input<typeof ReceiveSchema>): Promise<{ error?: string; received?: number }> {
+  const parsed = ReceiveSchema.safeParse(input)
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check the quantities and try again.' }
+  const { items, logExpense, vendor } = parsed.data
   const { venue, authUser } = await requireVenue()
-  if (items.length === 0) return { error: 'No items to receive.' }
+
+  let received = 0
+  let expenseTotal = 0
+  const noteParts: string[] = []
 
   await db.transaction(async tx => {
     for (const item of items) {
-      if (item.qty <= 0) continue
-      const [ing] = await tx.select({ stockQty: ingredients.stockQty, name: ingredients.name })
+      const [ing] = await tx.select({ stockQty: ingredients.stockQty, name: ingredients.name, unit: ingredients.unit, costPerUnit: ingredients.costPerUnit })
         .from(ingredients)
         .where(and(eq(ingredients.id, item.ingredientId), eq(ingredients.venueId, venue.id)))
         .limit(1)
       if (!ing) continue
       const oldQty = parseFloat(ing.stockQty)
       const newQty = oldQty + item.qty
-      await tx.update(ingredients).set({ stockQty: String(newQty), updatedAt: new Date() })
+      const newCost = item.totalCost && item.totalCost > 0 ? Math.round(item.totalCost / item.qty) : null
+
+      await tx.update(ingredients)
+        .set({
+          stockQty:  String(newQty),
+          ...(newCost !== null ? { costPerUnit: newCost } : {}),
+          updatedAt: new Date(),
+        })
         .where(and(eq(ingredients.id, item.ingredientId), eq(ingredients.venueId, venue.id)))
+
       await tx.insert(auditLogs).values({
         venueId: venue.id, userId: authUser.id,
         action: 'stock.received', tableName: 'ingredients', recordId: item.ingredientId,
-        oldData: { stockQty: oldQty, name: ing.name },
-        newData: { stockQty: newQty, delta: item.qty, movementType: 'received' },
+        oldData: { stockQty: oldQty, name: ing.name, costPerUnit: ing.costPerUnit },
+        newData: {
+          stockQty: newQty, delta: item.qty, movementType: 'received',
+          reason: vendor ? `Delivery from ${vendor}` : 'Delivery',
+          ...(newCost !== null ? { costPerUnit: newCost } : {}),
+        },
+      })
+
+      received++
+      if (item.totalCost && item.totalCost > 0) {
+        expenseTotal += item.totalCost
+        noteParts.push(`${item.qty} ${ing.unit} ${ing.name}`)
+      }
+    }
+
+    if (logExpense && expenseTotal > 0) {
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: venue.timezone || 'Asia/Manila' })
+      await tx.insert(expenses).values({
+        venueId:    venue.id,
+        userId:     authUser.id,
+        expensedAt: today,
+        category:   'ingredients',
+        amount:     expenseTotal,
+        vendor:     vendor || null,
+        note:       `Delivery: ${noteParts.join(', ')}`.slice(0, 500),
       })
     }
   })
 
+  if (received === 0) return { error: 'None of those ingredients were found. Refresh and try again.' }
+
   revalidatePath('/inventory')
+  revalidatePath('/menu')
   revalidatePath('/dashboard')
+  if (logExpense && expenseTotal > 0) {
+    revalidatePath('/expenses')
+    revalidatePath('/reports')
+  }
+  return { received }
 }
 
 export async function adjustStock(input: {

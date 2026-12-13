@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Reorder list on Inventory: every low or out-of-stock ingredient, grouped by supplier, with how much to order (enough to get back to twice the low-stock level) and an estimated cost. "Copy order" writes a message ready to send to the supplier, and "Mark received" opens the delivery form already filled in.
+- Receive Delivery can filter by supplier, lists low items first, and takes what was paid per line. A price updates that ingredient's cost per unit, so dish costs follow the latest price, and the delivery can be added to Expenses as one Ingredients entry.
+- Deliveries now show in the Inventory movement history alongside manual adjustments.
+
 ### Changed
 - Landing page redesigned on a light brand theme (Tenda Light): warm white canvas, orange gradient accents, calmer static backdrop, white cards with soft shadows, a dark closing call to action.
 - Theme showcase now previews the picked theme inside one dashboard card instead of recolouring the whole page, with real theme names.
@@ -16,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cards, shadows and the active menu item get soft warm shadows on Tenda Light instead of the dark-screen ones.
 
 ### Security
+- Suppliers is now locked to Pro on the page and in its actions, like the other Pro sections.
 - Setting up a business now uses the signed-in user's own id and email. Before, the browser sent them, so anyone could create accounts and 14-day Pro trials in someone else's name. Business name, contact number and theme are checked too.
 - Pro-only actions (employees, payroll, waste log, shifts) are now checked on the server as well as hidden in the menu, so a Basic account can't call them directly.
 - The Inventory page now applies the Basic plan's 15-ingredient cap, as the Menu page already did.
@@ -23,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Payroll runs only accept employees from the same venue, and sales only accept dishes from the same venue.
 
 ### Fixed
+- Deleting an ingredient that a recipe uses now says which dishes use it, instead of failing with a server error.
 - PayMongo live payments: webhooks signed in live mode (`li`) are now accepted. Before, only test-mode signatures passed, so real payments would not have upgraded anyone.
 - The PayMongo webhook applies each payment once, even when PayMongo sends it again, and an early renewal adds to the days already paid for instead of replacing them.
 - After checkout, PayMongo returns customers to the live site instead of localhost when NEXT_PUBLIC_APP_URL isn't set.
