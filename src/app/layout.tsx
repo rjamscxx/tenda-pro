@@ -74,7 +74,8 @@ export const viewport: Viewport = {
 //   site looks the same, premium way for every visitor. The on-page theme
 //   showcase previews dashboard themes inside a card only; no cookie write.
 // • App (everywhere else): respect the tenda-theme cookie set in Settings.
-//   The owner's choice persists across sessions; default is ember.
+//   The owner's choice persists across sessions; with no cookie yet (a new
+//   account or a new device) the app opens in Tenda Light, the brand theme.
 // Runs before the body paints; layout stays static + bf-cache friendly.
 const THEME_INIT = `(function(){try{
   var p=location.pathname;
@@ -83,7 +84,7 @@ const THEME_INIT = `(function(){try{
     return;
   }
   var m=document.cookie.match(/(?:^|; )tenda-theme=([^;]+)/);
-  if(m){var v=decodeURIComponent(m[1]);if(/^[a-z][a-z0-9-]{0,30}$/.test(v))document.documentElement.setAttribute('data-theme',v);}else{document.documentElement.setAttribute('data-theme','ember');}
+  if(m){var v=decodeURIComponent(m[1]);if(/^[a-z][a-z0-9-]{0,30}$/.test(v))document.documentElement.setAttribute('data-theme',v);}else{document.documentElement.setAttribute('data-theme','tenda-light');}
 }catch(e){}})();`
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

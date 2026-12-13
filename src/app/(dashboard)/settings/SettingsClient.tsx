@@ -15,7 +15,7 @@ interface ThemeDef {
 
 const THEMES: ThemeDef[] = [
   // ── Dark themes (10) — food-industry palettes ───────────────────────────────
-  { id: 'ember',          name: 'Ember',          label: 'Grill · BBQ (Default)', dark: true,  canvas: '#130A04', surface: '#1F1408', accent: '#F97316', accentEnd: '#EA580C', ink: '#F8ECE0' },
+  { id: 'ember',          name: 'Ember',          label: 'Grill · BBQ',           dark: true,  canvas: '#130A04', surface: '#1F1408', accent: '#F97316', accentEnd: '#EA580C', ink: '#F8ECE0' },
   { id: 'carbon-steel',   name: 'Carbon Steel',   label: 'Modern Steakhouse',     dark: true,  canvas: '#0F1114', surface: '#1B1F25', accent: '#B5BAC5', accentEnd: '#909AA8', ink: '#E8EBF0' },
   { id: 'truffle',        name: 'Truffle',        label: 'Fine Dining',           dark: true,  canvas: '#0C0A0A', surface: '#18161A', accent: '#D4AF37', accentEnd: '#A07C20', ink: '#F4ECD8' },
   { id: 'kimchi',         name: 'Kimchi',         label: 'Korean BBQ',            dark: true,  canvas: '#110909', surface: '#1E1311', accent: '#DA3B1C', accentEnd: '#A02810', ink: '#F8E5DC' },
@@ -25,7 +25,8 @@ const THEMES: ThemeDef[] = [
   { id: 'forest-floor',   name: 'Forest Floor',   label: 'Foraging · Nordic',     dark: true,  canvas: '#0A100B', surface: '#141C15', accent: '#7AA85C', accentEnd: '#557E3D', ink: '#E6EFE0' },
   { id: 'velvet-cake',    name: 'Velvet Cake',    label: 'Dessert Bar',           dark: true,  canvas: '#110709', surface: '#1E0F14', accent: '#D34C7B', accentEnd: '#9C2B58', ink: '#F4DCE2' },
   { id: 'streetlight',    name: 'Streetlight',    label: 'Night Street Food',     dark: true,  canvas: '#0E0D08', surface: '#1B1810', accent: '#FFB200', accentEnd: '#C28600', ink: '#F4EBC8' },
-  // ── Light themes (10) — food-industry palettes ──────────────────────────────
+  // ── Light themes (11) — Tenda Light (the default) + food-industry palettes ──
+  { id: 'tenda-light',    name: 'Tenda Light',    label: 'Tenda Pro (Default)',   dark: false, canvas: '#FBFAF8', surface: '#FFFFFF', accent: '#C9490A', accentEnd: '#B23E07', ink: '#17120D' },
   { id: 'porcelain',      name: 'Porcelain',      label: 'Fine China',            dark: false, canvas: '#FCFCFD', surface: '#FFFFFF', accent: '#1E3A5F', accentEnd: '#122845', ink: '#0F1419' },
   { id: 'chiffon',        name: 'Chiffon',        label: 'Pastry · Soft Bake',    dark: false, canvas: '#FFFBE8', surface: '#FFFEF5', accent: '#C9A100', accentEnd: '#997900', ink: '#2A2204' },
   { id: 'macaron',        name: 'Macaron',        label: 'French Dessert',        dark: false, canvas: '#FDF3F5', surface: '#FFFAFC', accent: '#E8568D', accentEnd: '#B83669', ink: '#2A0F18' },
