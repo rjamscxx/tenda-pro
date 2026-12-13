@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Dishes switched off the menu show "Off menu" and fade in the list instead of saying "Available". The sold-out pill reads "Sold out today" and Available is green.
+- On a phone, the POS header drops the business name and clock so search fits, and the top Today bar stays on one line.
+- The Menu QR button moves into the page header on both tabs, away from the AI chat bubble.
+- Labor % on the dashboard now counts wages from this month's shifts that no payroll run covers yet, and says how much is not yet on payroll.
+- The Employees status pill fits its text, and Settings sits in the middle of the page.
+
+### Security
+- Deleting the account also removes the staff sign-ins on it, so a former staff member can't sign in to an empty account.
+
+
 ### Added
 - Staff logins (Pro): a Team page under People where the owner invites a cashier or kitchen lead by email, copies or cancels the sign-up link, and removes a login later. The invitee signs up with that email, confirms it, and sees "Join {business}" on the set-up page. Needs `npm run db:apply-manual` once for the new staff_invites table (0014).
 - Sample business "Kusina ni Aling Nena (Sample)": a Filipino carinderia with 20 dishes and recipes, 33 ingredients from 5 suppliers (some low or out of stock), a month of sales across dine-in, takeout and delivery with a few open tabs, expenses, 4 staff with shifts and a payroll run, waste logs and opening and closing checklists. `npm run db:seed-demo -- --email <owner email>` adds it as a separate venue on an existing account; `--fresh` rebuilds it.
