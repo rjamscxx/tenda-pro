@@ -1,3 +1,4 @@
+import { canSeeFinancials } from '@/lib/permissions'
 import { db } from '@/lib/db'
 import { ingredients, suppliers, auditLogs } from '@/lib/db/schema'
 import { and, desc, eq, inArray } from 'drizzle-orm'
@@ -10,7 +11,9 @@ export const revalidate = 30
 export const metadata = { title: 'Inventory — Tenda Pro' }
 
 export default async function InventoryPage() {
-  const { venue, account } = await requireVenue()
+  const { venue, account, dbUser } = await requireVenue()
+  // Ingredient prices only reach the owner's browser.
+  const showFin = canSeeFinancials(dbUser)
   const pro = isPro(account)
   const premium = isPremium(account)
   const isBasic = !pro
@@ -48,7 +51,7 @@ export default async function InventoryPage() {
       unit:              i.unit,
       stockQty:          parseFloat(i.stockQty),
       lowStockThreshold: parseFloat(i.lowStockThreshold),
-      costPerUnit:       i.costPerUnit,
+      costPerUnit:       showFin ? i.costPerUnit : 0,
       supplierId:        i.supplierId ?? null,
       supplierName:      i.supplierName ?? null,
       daysRemaining:     fc?.daysRemaining ?? null,

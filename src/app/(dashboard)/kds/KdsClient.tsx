@@ -1,9 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition, useSyncExternalStore } from 'react'
 import { formatCurrency } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import { getActiveTickets, markPreparing, markReady, markServed, reopenTicket, type KdsTicket } from './actions'
+
+const noSubscribe = () => () => {}
 
 const COLS: { status: KdsTicket['status']; label: string; tint: string }[] = [
   { status: 'new',       label: 'New',       tint: 'border-accent/40 bg-accent/5' },
@@ -65,7 +67,9 @@ export default function KdsClient({
   const [, startTransition] = useTransition()
   const [muted, setMuted] = useState(false)
   const [, setTick] = useState(0)
-  const [lastSync, setLastSync] = useState<Date>(new Date())
+  const [lastSync, setLastSync] = useState<Date>(() => new Date())
+  // The server runs in UTC, so the sync time is only drawn in the browser.
+  const inBrowser = useSyncExternalStore(noSubscribe, () => true, () => false)
   const seenIdsRef = useRef<Set<string>>(new Set(initialTickets.map(t => t.saleId)))
   const mutedRef = useRef(false)
 
@@ -136,7 +140,7 @@ export default function KdsClient({
         <div className="flex-1 min-w-[200px]">
           <h1 className="text-[15px] font-semibold text-ink tracking-tight">Kitchen</h1>
           <p className="text-[11px] text-ink-4" suppressHydrationWarning>
-            {venueName} · {tickets.length} active · synced {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            {venueName} · {tickets.length} active{inBrowser && <> · synced {lastSync.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</>}
           </p>
         </div>
         <button

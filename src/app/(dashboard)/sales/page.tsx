@@ -1,3 +1,4 @@
+import { canSeeFinancials } from '@/lib/permissions'
 import { db } from '@/lib/db'
 import { sales, dishes, saleItems } from '@/lib/db/schema'
 import { eq, desc, and, asc, inArray, gte, sql } from 'drizzle-orm'
@@ -20,7 +21,9 @@ export default async function SalesPage({
 }: {
   searchParams: Promise<{ period?: string; show?: string }>
 }) {
-  const { venue } = await requireVenue()
+  const { venue, dbUser } = await requireVenue()
+  // Food cost only reaches the owner's browser.
+  const showFin = canSeeFinancials(dbUser)
   const params = await searchParams
   const period: Period = (PERIOD_VALUES as readonly string[]).includes(params.period ?? '')
     ? params.period as Period
@@ -147,7 +150,7 @@ export default async function SalesPage({
         dishName:  i.dishName,
         qty:       i.qty,
         unitPrice: i.unitPrice,
-        unitCost:  i.unitCost,
+        unitCost:  showFin ? i.unitCost : 0,
       })),
     }
   })
@@ -162,7 +165,7 @@ export default async function SalesPage({
       name:        d.name,
       category:    d.category,
       price:       d.price,
-      foodCost:    Math.round(cost),
+      foodCost:    showFin ? Math.round(cost) : 0,
       soldOutDate: d.soldOutDate ?? null,
     }
   })
