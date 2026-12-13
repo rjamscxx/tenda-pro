@@ -14,6 +14,8 @@ import { refreshTodayPush } from './ai-actions'
 import { getTodayChecklistSummary } from '../checklists/actions'
 import { zonedParts, zonedMidnight } from '@/lib/tz'
 import Link from 'next/link'
+import PaymentBreakdown from '@/components/ui/PaymentBreakdown'
+import { paymentTotals } from '@/lib/queries/payments'
 
 export const metadata = { title: 'Dashboard — Tenda Pro' }
 
@@ -425,6 +427,10 @@ export default async function DashboardPage() {
   // Today's opening/closing checklist progress — single indexed read pair.
   const checklistSummary = await getTodayChecklistSummary()
 
+  // Money taken today by method (cash, GCash, Maya, card). Null until the
+  // database update that adds payment tracking has been run.
+  const paidToday = showFin ? await paymentTotals(venue.id, todayStartIso, tomorrowStartIso) : null
+
   return (
     <div className="p-5 sm:p-8 max-w-7xl mx-auto w-full space-y-7">
 
@@ -451,6 +457,7 @@ export default async function DashboardPage() {
                 totalRevenue: Number(d.totalRevenue),
               }))}
               todayStr={todayStr}
+              paidToday={paidToday}
             />}
             <Link
               href="/sales?log=1"
@@ -981,6 +988,11 @@ export default async function DashboardPage() {
               </div>
             )}
           </div>
+
+          {/* Money in today by payment method, owner only */}
+          {showFin && paidToday && (
+            <PaymentBreakdown totals={paidToday} title="Paid today by method" compact />
+          )}
 
           {/* Channel breakdown */}
           <div className="glass card-glow lift rounded-xl p-4 space-y-3">

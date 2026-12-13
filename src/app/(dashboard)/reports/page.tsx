@@ -1,11 +1,13 @@
 import { db } from '@/lib/db'
-import { sales, expenses, saleItems, dishes, wasteLogs } from '@/lib/db/schema'
+import { sales, expenses, saleItems, dishes, wasteLogs, salePayments } from '@/lib/db/schema'
 import { and, eq, gte } from 'drizzle-orm'
 import { requireVenue } from '@/lib/queries/auth'
 import { canSeeFinancials } from '@/lib/permissions'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import ReportsClient, { type MonthData } from './ReportsClient'
+import { isMissingTable } from '@/lib/queries/payments'
+import { sumByMethod } from '@/lib/payments'
 
 export const revalidate = 30
 export const metadata = { title: 'Reports — Tenda Pro' }
@@ -48,7 +50,7 @@ export default async function ReportsPage() {
   const sixMonthsAgo = new Date(`${months[0]}-01T00:00:00+08:00`)
 
   const [allSales, allExpenses, allSaleItems, allWaste] = await Promise.all([
-    db.select({ soldAt: sales.soldAt, total: sales.total, channel: sales.channel })
+    db.select({ soldAt: sales.soldAt, total: sales.total, channel: sales.channel, isPaid: sales.isPaid })
       .from(sales)
       .where(and(eq(sales.venueId, venue.id), gte(sales.soldAt, sixMonthsAgo))),
     db.select({ expensedAt: expenses.expensedAt, amount: expenses.amount, category: expenses.category })
@@ -68,6 +70,17 @@ export default async function ReportsPage() {
       .from(wasteLogs)
       .where(and(eq(wasteLogs.venueId, venue.id), gte(wasteLogs.wastedAt, months[0] + '-01'))),
   ])
+
+  // Payments by method for the same months. Null until the database update
+  // that adds payment tracking has been run.
+  let allPayments: { paidAt: Date; method: string; amount: number }[] | null = null
+  try {
+    allPayments = await db.select({ paidAt: salePayments.paidAt, method: salePayments.method, amount: salePayments.amount })
+      .from(salePayments)
+      .where(and(eq(salePayments.venueId, venue.id), gte(salePayments.paidAt, sixMonthsAgo)))
+  } catch (e) {
+    if (!isMissingTable(e)) throw e
+  }
 
   // Pre-compute per-month aggregates on server
   const monthlyData: MonthData[] = months.map(month => {
@@ -113,8 +126,17 @@ export default async function ReportsPage() {
       .sort((a, b) => b.totalRevenue - a.totalRevenue)
       .slice(0, 10)
 
+    // Paid sales from before payment tracking have no method; they show as
+    // "Not recorded" so the rows still add up to what was paid.
+    const payments = allPayments
+      ? sumByMethod(allPayments.filter(p => manilaMonth(p.paidAt) === month))
+      : null
+    const paidRevenue = mSales.filter(s => s.isPaid).reduce((t, s) => t + Number(s.total), 0)
+    const recorded = payments ? Object.values(payments).reduce((t, v) => t + v, 0) : 0
+    const paymentsNotRecorded = payments ? Math.max(0, paidRevenue - recorded) : 0
+
     return {
-      month, label: monthLabel(month), revenue, expenses: totalExp, wasteTotal, profit, margin,
+      month, label: monthLabel(month), revenue, payments, paymentsNotRecorded, expenses: totalExp, wasteTotal, profit, margin,
       transactionCount: mSales.length, expenseCount: mExpenses.length, wasteCount: mWaste.length,
       byChannel, byCategory, topDishes,
     }

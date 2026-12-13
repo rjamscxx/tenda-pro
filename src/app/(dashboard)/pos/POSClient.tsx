@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { quickCashAmounts, changeDue, pesosToCents } from '@/lib/cash'
+import { PAYMENT_LABEL, type PaymentMethod } from '@/lib/payments'
 import { useRouter } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
 import { logSale } from '../sales/actions'
@@ -48,7 +49,10 @@ interface ReceiptData {
   vatRegistered: boolean
   cashReceived: number | null
   change: number | null
+  paymentMethod: PaymentMethod
 }
+
+const POS_METHODS: PaymentMethod[] = ['cash', 'gcash', 'maya', 'card']
 
 function generateReceiptNum(): string {
   const d = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).replace(/-/g, '')
@@ -84,6 +88,7 @@ export default function POSClient({
   const [tableNum, setTableNum] = useState('')
   const [customerName, setCustomerName] = useState('')
   const [cashVal, setCashVal] = useState('')
+  const [payMethod, setPayMethod] = useState<PaymentMethod>('cash')
 
   const ALL_CATEGORIES = '__all__'
   const categories  = [...new Set(dishes.map(d => d.category))].sort()
@@ -104,7 +109,7 @@ export default function POSClient({
     : Math.round((parseFloat(discountVal) || 0) * 100)
   const serviceCharge = Math.round(subtotal * (parseFloat(serviceChargeVal) || 0) / 100)
   const total         = Math.max(0, subtotal - discount + serviceCharge)
-  const cashReceived  = pesosToCents(cashVal)
+  const cashReceived  = payMethod === 'cash' ? pesosToCents(cashVal) : NaN
   const change        = Number.isNaN(cashReceived) ? null : changeDue(total, cashReceived)
   const cashShort     = !Number.isNaN(cashReceived) && change === null
 
@@ -127,6 +132,7 @@ export default function POSClient({
     setError(''); setCategory(categories[0] ?? '')
     setDiscountType('%'); setDiscountVal('')
     setServiceChargeVal(''); setTableNum(''); setCustomerName(''); setCashVal('')
+    setPayMethod('cash')
   }
 
   async function handleToggleSoldOut(dishId: string) {
@@ -149,6 +155,7 @@ export default function POSClient({
         // because those usually arrive via aggregator apps that confirm prep
         // elsewhere. Owner can still bump them from the Sales page later.
         sendToKitchen: channel === 'dine_in' || channel === 'takeout',
+        paymentMethod: payMethod,
       })
     } catch {
       setError('Sale couldn\'t save — check your connection and try again.')
@@ -171,6 +178,7 @@ export default function POSClient({
       vatRegistered,
       cashReceived:  change !== null ? cashReceived : null,
       change,
+      paymentMethod: payMethod,
     }
     toast('Sale logged')
     setLoading(false)
@@ -595,8 +603,30 @@ export default function POSClient({
               <span className="text-2xl font-bold tabular text-accent">{formatCurrency(total)}</span>
             </div>
 
+            {/* How the customer pays. Saved with the sale for the day's totals and the drawer count. */}
+            <div>
+              <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Paid by</p>
+              <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-surface-2 border border-hair">
+                {POS_METHODS.map(m => {
+                  const on = payMethod === m
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => { setPayMethod(m); if (m !== 'cash') setCashVal('') }}
+                      className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${on ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                    >
+                      {PAYMENT_LABEL[m]}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             {/* Cash received: optional. Tap a likely amount or type it to see the change. */}
-            {total > 0 && (
+            {total > 0 && payMethod === 'cash' && (
               <div>
                 <p className="text-[10px] text-ink-4 uppercase tracking-wider font-semibold mb-1.5">Cash received</p>
                 <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
@@ -813,6 +843,14 @@ export default function POSClient({
                 </div>
               )}
 
+              {receipt.paymentMethod !== 'cash' && (
+                <div className="px-5 pb-3">
+                  <div className="flex items-baseline justify-between text-sm">
+                    <span style={{ color: '#6b7280' }}>Paid by</span>
+                    <span style={{ color: '#374151' }}>{PAYMENT_LABEL[receipt.paymentMethod]}</span>
+                  </div>
+                </div>
+              )}
               {receipt.cashReceived !== null && receipt.change !== null && (
                 <div className="px-5 pb-3 space-y-1">
                   <div className="flex items-baseline justify-between text-sm">

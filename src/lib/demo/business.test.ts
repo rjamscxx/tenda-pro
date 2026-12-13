@@ -61,4 +61,30 @@ describe('buildDemoBusiness', () => {
     expect(b.suppliers.every(s => s.notes.includes('Sample data'))).toBe(true)
     expect(b.expenses.every(e => e.note.includes('Sample data'))).toBe(true)
   })
+
+  it('records one payment per paid sale and none for open tabs', () => {
+    const { sales, salePayments } = build()
+    const bySale = new Map(salePayments.map(p => [p.saleId, p]))
+    expect(salePayments.length).toBe(sales.filter(s => s.isPaid).length)
+    for (const s of sales) {
+      const p = bySale.get(s.id)
+      if (!s.isPaid) { expect(p).toBeUndefined(); continue }
+      expect(p!.amount).toBe(s.total)
+      expect(p!.paidAt.getTime()).toBeGreaterThanOrEqual(s.soldAt.getTime())
+      expect(p!.paidAt.getTime()).toBeLessThanOrEqual(now.getTime())
+    }
+    const methods = new Set(salePayments.map(p => p.method))
+    for (const m of ['cash', 'gcash', 'maya', 'card', 'other']) expect(methods.has(m as never)).toBe(true)
+  })
+
+  it('keeps a week of drawer counts that add up', () => {
+    const { dayCloses } = build()
+    expect(dayCloses.length).toBe(6)
+    for (const c of dayCloses) {
+      expect(c.expectedCash).toBe(c.openingFloat + c.cashSales - c.cashOut)
+      expect(c.difference).toBe(c.countedCash - c.expectedCash)
+      expect(c.cashSales).toBe(c.paymentTotals.cash)
+      expect(c.businessDate < '2026-12-13').toBe(true)
+    }
+  })
 })

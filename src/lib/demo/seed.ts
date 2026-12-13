@@ -3,7 +3,9 @@ import {
   venues, suppliers, ingredients, dishes, recipeItems, sales, saleItems,
   employees, shifts, payrollRuns, payrollItems, expenses, wasteLogs,
   checklistTemplates, checklistItems, checklistRuns, checklistRunItems,
+  salePayments, dayCloses,
 } from '@/lib/db/schema'
+import { isMissingTable } from '@/lib/queries/payments'
 import { eq } from 'drizzle-orm'
 import { buildDemoBusiness, type BuildOptions } from './business'
 
@@ -14,6 +16,20 @@ const BATCH = 400
 
 async function insertAll<T>(rows: T[], insert: (chunk: T[]) => Promise<unknown>) {
   for (let i = 0; i < rows.length; i += BATCH) await insert(rows.slice(i, i + BATCH))
+}
+
+/**
+ * Payment methods and drawer counts live in tables that come from a database
+ * update. Before it's run, the sample still loads, just without them.
+ */
+async function insertIfReady(tx: Tx, fill: (sp: Tx) => Promise<void>): Promise<boolean> {
+  try {
+    await tx.transaction(async sp => { await fill(sp as Tx) })
+    return true
+  } catch (e) {
+    if (isMissingTable(e)) return false
+    throw e
+  }
 }
 
 /**
@@ -45,6 +61,10 @@ export async function seedDemoBusiness(
   await insertAll(data.recipeItems,        c => tx.insert(recipeItems).values(c))
   await insertAll(data.sales,              c => tx.insert(sales).values(c))
   await insertAll(data.saleItems,          c => tx.insert(saleItems).values(c))
+  await insertIfReady(tx, async sp => {
+    await insertAll(data.salePayments, c => sp.insert(salePayments).values(c))
+    if (!opts.starter) await insertAll(data.dayCloses, c => sp.insert(dayCloses).values(c))
+  })
   if (opts.starter) {
     await insertAll(data.checklistTemplates, c => tx.insert(checklistTemplates).values(c))
     await insertAll(data.checklistItems,     c => tx.insert(checklistItems).values(c))

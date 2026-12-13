@@ -7,6 +7,7 @@ import { resend, FROM_EMAIL } from '@/lib/resend'
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js'
 import { SITE_URL } from '@/lib/site'
 import { zonedParts, zonedMidnight } from '@/lib/tz'
+import { escapeHtml } from '@/lib/html'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -41,7 +42,7 @@ function renderDigestHtml(d: DigestData): string {
 
   const lowStockRows = [...d.outOfStock.map(i => ({ name: i.name, label: `out of stock` })), ...d.lowStock.map(i => ({ name: i.name, label: `${i.stock.toFixed(0)} ${i.unit} left` }))]
     .slice(0, 6)
-    .map(i => `<tr><td style="padding:6px 0;color:#f59e0b;font-size:13px">⚠ ${i.name}</td><td style="padding:6px 0;text-align:right;color:#6b7280;font-size:12px">${i.label}</td></tr>`)
+    .map(i => `<tr><td style="padding:6px 0;color:#f59e0b;font-size:13px">⚠ ${escapeHtml(i.name)}</td><td style="padding:6px 0;text-align:right;color:#6b7280;font-size:12px">${i.label}</td></tr>`)
     .join('')
 
   return `<!doctype html>
@@ -51,7 +52,7 @@ function renderDigestHtml(d: DigestData): string {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;background:#141414;border:1px solid #262626;border-radius:16px;overflow:hidden">
         <tr><td style="padding:24px 28px;border-bottom:1px solid #262626">
           <p style="margin:0;color:#a3a3a3;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;font-weight:600">Daily digest · ${d.today}</p>
-          <h1 style="margin:6px 0 0;color:#fafafa;font-size:20px;font-weight:600;letter-spacing:-0.02em">${d.venueName}</h1>
+          <h1 style="margin:6px 0 0;color:#fafafa;font-size:20px;font-weight:600;letter-spacing:-0.02em">${escapeHtml(d.venueName)}</h1>
         </td></tr>
 
         <tr><td style="padding:28px">
@@ -89,7 +90,7 @@ function renderDigestHtml(d: DigestData): string {
             <p style="margin:0 0 8px;color:#a3a3a3;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;font-weight:600">Top seller today</p>
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
               <tr>
-                <td style="color:#fafafa;font-size:14px;font-weight:500">${d.topDish.name}</td>
+                <td style="color:#fafafa;font-size:14px;font-weight:500">${escapeHtml(d.topDish.name)}</td>
                 <td style="color:#737373;font-size:12px;text-align:right">${d.topDish.qty}× · ${peso(d.topDish.revenue)}</td>
               </tr>
             </table>

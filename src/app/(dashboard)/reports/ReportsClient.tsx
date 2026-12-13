@@ -1,6 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import ExportMenu from '@/components/ui/ExportMenu'
+import { toCsv, type CsvCell } from '@/lib/csv'
+import PaymentBreakdown from '@/components/ui/PaymentBreakdown'
+import { PAYMENT_LABEL, PAYMENT_METHODS, type PaymentTotals } from '@/lib/payments'
 import { formatCurrency } from '@/lib/utils'
 import EmptyState from '@/components/ui/EmptyState'
 
@@ -24,6 +28,9 @@ export interface MonthData {
   byChannel: Array<{ channel: string; label: string; amount: number; pct: number }>
   byCategory: Array<{ category: string; label: string; amount: number; pct: number }>
   topDishes: TopDish[]
+  /** Money in by method this month, or null before payment tracking is set up. */
+  payments: PaymentTotals | null
+  paymentsNotRecorded: number
 }
 
 interface Props {
@@ -121,8 +128,8 @@ export default function ReportsClient({ months, currentMonth }: Props) {
   const maxRevenue = Math.max(...months.map(m => m.revenue), 1)
 
   function downloadCSV() {
-    const fmt = (cents: number) => (cents / 100).toFixed(2)
-    const lines: string[][] = [
+    const fmt = (cents: number) => Math.round(cents) / 100
+    const lines: CsvCell[][] = [
       [`Tenda Pro P&L Report — ${data.label}`],
       [],
       ['SUMMARY', 'Amount (₱)'],
@@ -137,13 +144,19 @@ export default function ReportsClient({ months, currentMonth }: Props) {
       [],
       ['REVENUE BY CHANNEL', 'Amount (₱)'],
       ...data.byChannel.map(c => [c.label, fmt(c.amount)]),
+      ...(data.payments ? [
+        [] as CsvCell[],
+        ['PAID BY METHOD', 'Amount (₱)'] as CsvCell[],
+        ...PAYMENT_METHODS.filter(m => data.payments![m] > 0).map(m => [PAYMENT_LABEL[m], fmt(data.payments![m])] as CsvCell[]),
+        ...(data.paymentsNotRecorded > 0 ? [['Not recorded', fmt(data.paymentsNotRecorded)] as CsvCell[]] : []),
+      ] : []),
       [],
       ['6-MONTH TREND', 'Revenue (₱)', 'Expenses (₱)', 'Waste (₱)', 'Profit (₱)', 'Margin'],
       ...months.map(m => [m.label, fmt(m.revenue), fmt(m.expenses), fmt(m.wasteTotal), fmt(m.profit), m.margin !== null ? `${m.margin.toFixed(1)}%` : '—']),
     ]
-    const csv = lines.map(r => r.join(',')).join('\n')
+    const csv = toCsv(lines[0].map(String), lines.slice(1))
     const a = Object.assign(document.createElement('a'), {
-      href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
+      href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
       download: `tenda-report-${data.month}.csv`,
     })
     a.click()
@@ -154,7 +167,7 @@ export default function ReportsClient({ months, currentMonth }: Props) {
     <div className="p-4 sm:p-6 max-w-5xl mx-auto w-full pb-10 space-y-5">
 
       {/* Header row */}
-      <div className="card-enter card-d0 glass rounded-xl px-5 py-4 flex items-start justify-between gap-4">
+      <div className="card-enter card-d0 glass rounded-xl px-5 py-4 flex items-start justify-between gap-4 relative z-30">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-accent-dim flex items-center justify-center shrink-0 text-accent">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -168,12 +181,11 @@ export default function ReportsClient({ months, currentMonth }: Props) {
             </p>
           </div>
         </div>
-        <button onClick={downloadCSV} className="px-4 py-2 btn-primary rounded-lg text-sm flex items-center gap-2 shrink-0">
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M7 1v8M4 6l3 3 3-3M2 10v1.5A1.5 1.5 0 003.5 13h7A1.5 1.5 0 0012 11.5V10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          Export CSV
-        </button>
+        <ExportMenu
+          primary
+          defaultMonth={data.month}
+          extra={{ label: 'P&L summary', hint: 'This page: totals, categories, channels, 6-month trend', onClick: downloadCSV }}
+        />
       </div>
 
       <>
@@ -400,6 +412,18 @@ export default function ReportsClient({ months, currentMonth }: Props) {
           )}
         </div>
       </div>
+
+      {/* How the month's money came in */}
+      {data.payments && (
+        <div className="card-enter card-d4">
+          <PaymentBreakdown
+            key={selected}
+            totals={data.payments}
+            notRecorded={data.paymentsNotRecorded}
+            title={`Paid by method · ${data.label}`}
+          />
+        </div>
+      )}
 
       {/* 6-month trend table */}
       <div className="card-enter card-d5 glass card-glow lift rounded-xl overflow-hidden">

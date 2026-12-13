@@ -8,6 +8,9 @@ import { requireVenue } from '@/lib/queries/auth'
 import { canSeeFinancials, ownerOnlyError } from '@/lib/permissions'
 import { ingredientUsage, netStockChange, recipeCostByDish } from '@/lib/stock'
 import { z } from 'zod'
+import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payments'
+import { recordPayment, clearPayments, isMissingTable } from '@/lib/queries/payments'
+import { salePayments } from '@/lib/db/schema'
 
 const MAX_LINES = 100
 
@@ -26,6 +29,7 @@ const SaleSchema = z.object({
   isPaid:        z.boolean().optional(),
   customerName:  z.string().max(80).optional(),
   sendToKitchen: z.boolean().optional(),
+  paymentMethod: z.enum(PAYMENT_METHODS).optional(),
 })
 
 interface OrderItem {
@@ -43,6 +47,7 @@ interface SaleInput {
   isPaid?: boolean        // defaults true (most sales paid immediately); false = open tab
   customerName?: string   // for "calling out the order" UX, optional
   sendToKitchen?: boolean // POS sets true for dine_in/takeout — surfaces on /kds
+  paymentMethod?: PaymentMethod // how a paid sale was paid; defaults to cash
 }
 
 export async function logSale(raw: SaleInput) {
@@ -73,6 +78,13 @@ export async function logSale(raw: SaleInput) {
         kitchenStatus:  input.sendToKitchen ? 'new' : 'served',
       })
       .returning({ id: sales.id })
+
+    if (input.isPaid ?? true) {
+      await recordPayment(tx, {
+        venueId: venue.id, saleId: saleRow.id, method: input.paymentMethod ?? 'cash',
+        amount: input.total, userId: dbUser.id,
+      })
+    }
 
     if (input.items.length > 0) {
       const costs = await recipeCostByDish(tx, input.items.map(i => i.dishId))
@@ -105,13 +117,56 @@ export async function logSale(raw: SaleInput) {
   revalidatePath('/dashboard')
 }
 
-const EditSaleSchema = SaleSchema.pick({ channel: true, total: true, note: true, items: true, isPaid: true }).extend({
+const EditSaleSchema = SaleSchema.pick({ channel: true, total: true, note: true, items: true, isPaid: true, paymentMethod: true }).extend({
   // true keeps the sale's existing item lines and stock as they are, for a
   // sale whose dishes were since deleted from the menu.
   keepItems: z.boolean().optional(),
 })
 
-type EditSaleInput = Pick<SaleInput, 'channel' | 'total' | 'note' | 'items' | 'isPaid'> & { keepItems?: boolean }
+type EditSaleInput = Pick<SaleInput, 'channel' | 'total' | 'note' | 'items' | 'isPaid' | 'paymentMethod'> & { keepItems?: boolean }
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/** The sale's payment rows, or [] if there are none or the table isn't there yet. */
+async function paymentsOf(tx: Tx, saleId: string) {
+  try {
+    return await tx.transaction(sp => sp.select({ method: salePayments.method, paidAt: salePayments.paidAt })
+      .from(salePayments).where(eq(salePayments.saleId, saleId)).orderBy(salePayments.paidAt))
+  } catch (e) {
+    if (isMissingTable(e)) return []
+    throw e
+  }
+}
+
+/**
+ * Keeps a sale's payment in step with an edit. Going unpaid removes it; going
+ * paid records it now. An already-paid sale keeps its payment date, so fixing
+ * last week's sale never moves money into today's drawer. A sale paid before
+ * payment tracking gets a row only when the owner picks a method, dated when
+ * it was sold.
+ */
+async function syncPaymentAfterEdit(tx: Tx, p: {
+  venueId: string; saleId: string; userId: string; soldAt: Date
+  wasPaid: boolean; nowPaid: boolean; total: number; method?: PaymentMethod
+}) {
+  if (!p.nowPaid) {
+    if (p.wasPaid) await clearPayments(tx, p.saleId)
+    return
+  }
+  const existing = await paymentsOf(tx, p.saleId)
+  if (!p.wasPaid) {
+    await clearPayments(tx, p.saleId)
+    await recordPayment(tx, { venueId: p.venueId, saleId: p.saleId, method: p.method ?? 'cash', amount: p.total, userId: p.userId })
+    return
+  }
+  if (existing.length === 0 && !p.method) return
+  await clearPayments(tx, p.saleId)
+  await recordPayment(tx, {
+    venueId: p.venueId, saleId: p.saleId, amount: p.total, userId: p.userId,
+    method: p.method ?? existing[0]?.method ?? 'cash',
+    paidAt: existing[0]?.paidAt ?? p.soldAt,
+  })
+}
 
 /**
  * Correct a counter sale after it was logged: channel, total, note, paid
@@ -187,6 +242,12 @@ export async function updateSale(saleId: string, raw: EditSaleInput): Promise<{ 
       isPaid:  input.isPaid ?? sale.isPaid,
     }).where(eq(sales.id, saleId))
 
+    await syncPaymentAfterEdit(tx, {
+      venueId: venue.id, saleId, userId: dbUser.id, soldAt: sale.soldAt,
+      wasPaid: sale.isPaid, nowPaid: input.isPaid ?? sale.isPaid,
+      total: input.total, method: input.paymentMethod,
+    })
+
     await tx.insert(auditLogs).values({
       venueId:   venue.id,
       userId:    dbUser.id,
@@ -229,14 +290,23 @@ export async function getSaleItems(saleId: string) {
  * their paid flag also records whether stock was taken out, so they change
  * only through Confirm or Reject.
  */
-export async function toggleSalePaid(saleId: string): Promise<{ error?: string }> {
-  const { venue } = await requireVenue()
-  const updated = await db.update(sales)
-    .set({ isPaid: sql`NOT ${sales.isPaid}` })
-    .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id), eq(sales.isOnline, false)))
-    .returning({ id: sales.id })
+export async function toggleSalePaid(saleId: string, method: PaymentMethod = 'cash'): Promise<{ error?: string }> {
+  const { venue, dbUser } = await requireVenue()
+  if (!z.string().uuid().safeParse(saleId).success) return { error: 'Sale not found.' }
+  if (!PAYMENT_METHODS.includes(method)) method = 'cash'
+  const updated = await db.transaction(async tx => {
+    const rows = await tx.update(sales)
+      .set({ isPaid: sql`NOT ${sales.isPaid}` })
+      .where(and(eq(sales.id, saleId), eq(sales.venueId, venue.id), eq(sales.isOnline, false)))
+      .returning({ id: sales.id, isPaid: sales.isPaid, total: sales.total })
+    const row = rows[0]
+    if (row?.isPaid) await recordPayment(tx, { venueId: venue.id, saleId, method, amount: row.total, userId: dbUser.id })
+    else if (row) await clearPayments(tx, saleId)
+    return rows
+  })
   revalidatePath('/sales')
   revalidatePath('/dashboard')
+  revalidatePath('/close-day')
   if (updated.length === 0) return { error: 'Online orders change only through Confirm or Reject.' }
   return {}
 }
@@ -248,18 +318,24 @@ export async function toggleSalePaid(saleId: string): Promise<{ error?: string }
  * Used by the "Settle all unpaid" header button on the sales screen and
  * during end-of-day close-out.
  */
-export async function settleAllUnpaid() {
-  const { venue } = await requireVenue()
-  const res = await db.execute(sql`
-    UPDATE sales SET is_paid = true
-    WHERE venue_id = ${venue.id} AND is_paid = false AND is_online = false
-    RETURNING id
-  `)
+export async function settleAllUnpaid(method: PaymentMethod = 'cash') {
+  const { venue, dbUser } = await requireVenue()
+  if (!PAYMENT_METHODS.includes(method)) method = 'cash'
+  const settled = await db.transaction(async tx => {
+    const rows = await tx.update(sales)
+      .set({ isPaid: true })
+      .where(and(eq(sales.venueId, venue.id), eq(sales.isPaid, false), eq(sales.isOnline, false)))
+      .returning({ id: sales.id, total: sales.total })
+    for (const r of rows) {
+      const ok = await recordPayment(tx, { venueId: venue.id, saleId: r.id, method, amount: r.total, userId: dbUser.id })
+      if (!ok) break // payments table not there yet; nothing more to record
+    }
+    return rows.length
+  })
   revalidatePath('/sales')
   revalidatePath('/dashboard')
   revalidatePath('/close-day')
-  // postgres-js returns rows on the array; drizzle wraps it differently
-  return { settled: Array.isArray(res) ? res.length : (res as { rowCount?: number }).rowCount ?? 0 }
+  return { settled }
 }
 
 export async function deleteSale(saleId: string) {

@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import Modal from '@/components/ui/Modal'
+import Link from 'next/link'
 import { formatCurrency } from '@/lib/utils'
+import { PAYMENT_LABEL, PAYMENT_METHODS, type PaymentTotals } from '@/lib/payments'
 
 interface TopDish {
   dishName: string | null
@@ -18,6 +20,8 @@ interface Props {
   transactionCount: number
   topDishes: TopDish[]
   todayStr: string
+  /** Money in today by method, or null before payment tracking is set up. */
+  paidToday?: PaymentTotals | null
 }
 
 export default function EodSummary({
@@ -28,6 +32,7 @@ export default function EodSummary({
   transactionCount,
   topDishes,
   todayStr,
+  paidToday = null,
 }: Props) {
   const [open, setOpen] = useState(false)
 
@@ -94,6 +99,24 @@ export default function EodSummary({
             </span>
           </div>
 
+          {/* How today's money came in */}
+          {paidToday && PAYMENT_METHODS.some(m => paidToday[m] > 0) && (
+            <>
+              <div className="h-px bg-hair" />
+              <div className="space-y-2">
+                <p className="text-[11px] font-medium text-ink-3 uppercase tracking-widest">Paid by</p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                  {PAYMENT_METHODS.filter(m => paidToday[m] > 0).map(m => (
+                    <div key={m} className="flex items-center justify-between text-sm">
+                      <span className="text-ink-3">{PAYMENT_LABEL[m]}</span>
+                      <span className="tabular font-medium text-ink">{formatCurrency(paidToday[m])}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
           {/* Top dishes */}
           {topDishes.length > 0 && (
             <>
@@ -127,12 +150,12 @@ export default function EodSummary({
               </svg>
               Print
             </button>
-            <button
-              onClick={() => setOpen(false)}
-              className="flex-1 px-4 py-2 rounded-lg btn-primary text-sm"
+            <Link
+              href="/close-day"
+              className="flex-1 px-4 py-2 rounded-lg btn-primary text-sm text-center"
             >
-              Done
-            </button>
+              Count the drawer
+            </Link>
           </div>
 
         </div>

@@ -41,6 +41,9 @@ const NAV_SECTIONS: { label: string; items: NavItemDef[] }[] = [
       { href: '/sales', label: 'Sales', icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 11.5L5.5 7.5l3 2.5 5-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M11 4h3v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M2 14.5h12" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".35"/></svg>
       )},
+      { href: '/close-day', label: 'Close Day', icon: (
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="4" width="13" height="9" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M1.5 7h13" stroke="currentColor" strokeWidth="1.2" opacity=".45"/><circle cx="8" cy="10" r="1.4" stroke="currentColor" strokeWidth="1.2"/><path d="M4 2.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" opacity=".55"/></svg>
+      )},
       { href: '/menu', label: 'Menu', icon: (
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M3 8h10M3 11.5h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><circle cx="12.5" cy="11.5" r="2" fill="currentColor" opacity=".2" stroke="currentColor" strokeWidth="1.3"/><path d="M11.5 11.5h2M12.5 10.5v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/></svg>
       )},

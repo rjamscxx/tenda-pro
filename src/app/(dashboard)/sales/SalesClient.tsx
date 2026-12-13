@@ -8,7 +8,13 @@ import { confirmOnlineOrder, rejectOnlineOrder } from '@/app/m/[venueId]/actions
 import { formatCurrency, parseCents } from '@/lib/utils'
 import { useToast } from '@/components/ui/Toast'
 import EmptyState from '@/components/ui/EmptyState'
+import ExportMenu from '@/components/ui/ExportMenu'
 import { useIsOwner } from '@/components/ui/Role'
+import { PAYMENT_LABEL, type PaymentMethod } from '@/lib/payments'
+
+// The methods a cashier picks from. "Other" stays for records that came in
+// another way, like a delivery app paying out later.
+const PAY_CHOICES: PaymentMethod[] = ['cash', 'gcash', 'maya', 'card', 'other']
 
 const CHANNELS = [
   { value: 'dine_in',  label: 'Dine-in' },
@@ -53,6 +59,7 @@ interface Sale {
   soldAt:       Date | string
   isPaid:       boolean
   isOnline:     boolean
+  paymentMethod: PaymentMethod | null
   items:        SaleItem[]
 }
 
@@ -109,14 +116,6 @@ function filterByPeriod(rows: Sale[], period: Period): Sale[] {
   })
 }
 
-function downloadCSV(filename: string, content: string) {
-  const blob = new Blob(['﻿' + content], { type: 'text/csv;charset=utf-8;' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href = url; a.download = filename; a.click()
-  URL.revokeObjectURL(url)
-}
-
 function OnlineOrderCard({
   order,
   onDone,
@@ -125,6 +124,7 @@ function OnlineOrderCard({
   onDone: () => void
 }) {
   const toast = useToast()
+  const isOwner = useIsOwner()
   const [busy, setBusy] = useState<'confirm' | 'reject' | null>(null)
 
   async function handleConfirm() {
@@ -207,14 +207,14 @@ function OnlineOrderCard({
         >
           {busy === 'confirm' ? 'Confirming…' : 'Confirm payment'}
         </button>
-        <button
+        {isOwner && <button
           type="button"
           onClick={handleReject}
           disabled={busy !== null}
           className="flex-1 py-2 rounded-lg text-xs font-medium border border-hair text-ink-4 hover:border-danger hover:text-danger transition-colors active:scale-[0.97] disabled:opacity-50"
         >
           {busy === 'reject' ? 'Rejecting…' : 'Reject'}
-        </button>
+        </button>}
       </div>
     </article>
   )
@@ -259,6 +259,11 @@ export default function SalesClient({
   const [manualTotal, setManualTotal] = useState('')
   const [order, setOrder]             = useState<OrderItem[]>([])
   const [newSaleUnpaid, setNewSaleUnpaid] = useState(false)
+  const [payMethod, setPayMethod]     = useState<PaymentMethod>('cash')
+  // The unpaid row whose "Mark paid" is asking how it was paid.
+  const [payingId, setPayingId]       = useState<string | null>(null)
+  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('cash')
+  const [methodOverride, setMethodOverride] = useState<Record<string, PaymentMethod | null>>({})
   // The sale being corrected, or null when the modal logs a new one.
   const [editing, setEditing]         = useState<Sale | null>(null)
   const editHasDeletedDish = !!editing && editing.items.some(i => !i.dishId)
@@ -321,7 +326,7 @@ export default function SalesClient({
   function resetModal() {
     setMode('items'); setChannel('dine_in'); setNote('')
     setManualTotal(''); setOrder([]); setError(''); setNewSaleUnpaid(false)
-    setEditing(null)
+    setPayMethod('cash'); setEditing(null)
   }
 
   function openEdit(sale: Sale) {
@@ -330,6 +335,7 @@ export default function SalesClient({
     setChannel(sale.channel)
     setNote(sale.note ?? '')
     setNewSaleUnpaid(!sale.isPaid)
+    setPayMethod(sale.paymentMethod ?? 'cash')
     setError('')
     if (sale.items.length > 0 && !deletedDish) {
       setMode('items')
@@ -360,6 +366,11 @@ export default function SalesClient({
       note,
       items: mode === 'items' ? order : [],
       isPaid: !newSaleUnpaid,
+      // On an edit, send the method only when it changed or was never
+      // recorded, so an untouched old sale keeps the payment it had.
+      paymentMethod: newSaleUnpaid ? undefined
+        : editing && editing.isPaid && editing.paymentMethod === payMethod ? undefined
+        : payMethod,
     }
     const wasEdit = !!editing
     const result = editing
@@ -384,7 +395,7 @@ export default function SalesClient({
       return next
     })
     startTransition(() => {
-      settleAllUnpaid().then(({ settled }) => {
+      settleAllUnpaid(settleMethod).then(({ settled }) => {
         toast(`Settled ${settled} sale${settled === 1 ? '' : 's'}`)
       }).catch(() => {
         // Roll back overrides
@@ -398,41 +409,26 @@ export default function SalesClient({
     })
   }
 
-  function handleTogglePaid(saleId: string, currentPaid: boolean) {
+  function handleTogglePaid(saleId: string, currentPaid: boolean, method?: PaymentMethod) {
     const nextPaid = !currentPaid
+    setPayingId(null)
     setPaidOverride(prev => ({ ...prev, [saleId]: nextPaid }))
+    setMethodOverride(prev => ({ ...prev, [saleId]: nextPaid ? (method ?? 'cash') : null }))
     startTransition(() => {
-      toggleSalePaid(saleId).then((res) => {
+      toggleSalePaid(saleId, method).then((res) => {
         if (res?.error) throw new Error(res.error)
-        toast(nextPaid ? 'Marked paid' : 'Marked unpaid', 'info')
+        toast(nextPaid ? `Marked paid${method ? ` · ${PAYMENT_LABEL[method]}` : ''}` : 'Marked unpaid', 'info')
       }).catch((e: unknown) => {
-        setPaidOverride(prev => {
+        const drop = <T,>(prev: Record<string, T>) => {
           const next = { ...prev }
           delete next[saleId]
           return next
-        })
+        }
+        setPaidOverride(drop)
+        setMethodOverride(drop)
         toast(e instanceof Error && e.message ? e.message : 'Failed to update', 'error')
       })
     })
-  }
-
-  function exportCSV(rows: Sale[]) {
-    const header = 'Date,Time,Channel,Total,Items,Paid,Note'
-    const lines  = rows.map(s => {
-      const dt   = new Date(s.soldAt)
-      const date = dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
-      const time = dt.toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit' })
-      const paid = (paidOverride[s.id] ?? s.isPaid) ? 'Yes' : 'No'
-      return [
-        date, time,
-        CHANNELS.find(c => c.value === s.channel)?.label ?? s.channel,
-        (s.total / 100).toFixed(2),
-        s.items.length,
-        paid,
-        s.note ?? '',
-      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
-    })
-    downloadCSV('sales.csv', [header, ...lines].join('\r\n'))
   }
 
   const byPeriod  = filterByPeriod(sales, period)
@@ -457,6 +453,7 @@ export default function SalesClient({
     : displayed.length
   const unpaidTotal = openTabs.total
   const periodLabel = PERIODS.find(p => p.value === period)?.label ?? 'All time'
+  const thisMonth   = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).slice(0, 7)
 
   return (
     <>
@@ -498,9 +495,18 @@ export default function SalesClient({
         </div>
         <div className="flex items-center gap-2">
           {unpaidTotal > 0 && (
+            <div className="flex items-center rounded-lg border border-warn/40 bg-warn/10 overflow-hidden">
+            <select
+              value={settleMethod}
+              onChange={e => setSettleMethod(e.target.value as PaymentMethod)}
+              aria-label="Settle all as"
+              className="bg-transparent text-xs font-medium text-warn pl-2.5 pr-1 py-2 border-r border-warn/30 focus:outline-none cursor-pointer"
+            >
+              {PAY_CHOICES.slice(0, 4).map(m => <option key={m} value={m}>{PAYMENT_LABEL[m]}</option>)}
+            </select>
             <button
               onClick={() => handleSettleAll()}
-              className="px-3 py-2 rounded-lg bg-warn/15 border border-warn/40 text-warn hover:bg-warn/25 text-xs font-semibold transition-colors active:scale-[0.97] flex items-center gap-1.5"
+              className="px-3 py-2 text-warn hover:bg-warn/15 text-xs font-semibold transition-colors active:scale-[0.97] flex items-center gap-1.5"
               title="Mark every unpaid sale as paid"
             >
               <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
@@ -508,16 +514,9 @@ export default function SalesClient({
               </svg>
               Settle all ({formatCurrency(unpaidTotal)})
             </button>
+            </div>
           )}
-          <button
-            onClick={() => exportCSV(displayed)}
-            className="px-3 py-2 rounded-lg bg-surface-2 border border-hair text-ink-3 hover:text-ink hover:bg-surface-3 text-xs font-medium transition-colors active:scale-[0.97] flex items-center gap-1.5"
-          >
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <path d="M2 9v2.5h9V9M6.5 1v7M4 6l2.5 2.5L9 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            CSV
-          </button>
+          {isOwner && <ExportMenu defaultMonth={thisMonth} />}
           <button onClick={() => { resetModal(); setOpen(true) }} className="px-4 py-2 btn-primary rounded-lg">
             + Log sale
           </button>
@@ -622,6 +621,7 @@ export default function SalesClient({
           <div className={`divide-y divide-hair transition-opacity ${loadingList ? 'opacity-60' : ''}`}>
             {displayed.map(sale => {
               const paid = paidOverride[sale.id] ?? sale.isPaid
+              const method = sale.id in methodOverride ? methodOverride[sale.id] : sale.paymentMethod
               return (
                 <article key={sale.id} className={`px-6 py-4 transition-colors hover:bg-surface-2/40 ${!paid ? 'bg-warn/[0.03]' : ''}`}>
                   {/* Header row */}
@@ -648,11 +648,11 @@ export default function SalesClient({
                       <span className="text-xs text-ink-4">by {sale.soldBy}</span>
                     )}
 
-                    {/* Paid/Unpaid status — toggle on click. Unpaid rows also
-                        get a dedicated "Mark paid" CTA next to it for speed. */}
+                    {/* Paid status. Tapping a paid pill marks it unpaid; an
+                        unpaid sale asks how it was paid before it's marked. */}
                     <button
                       type="button"
-                      onClick={() => handleTogglePaid(sale.id, paid)}
+                      onClick={() => paid ? handleTogglePaid(sale.id, true) : setPayingId(payingId === sale.id ? null : sale.id)}
                       title={paid ? 'Tap to mark as unpaid' : 'Tap to mark as paid'}
                       className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-colors ${
                         paid
@@ -662,11 +662,12 @@ export default function SalesClient({
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${paid ? 'bg-success' : 'bg-warn animate-pulse'}`} />
                       {paid ? 'Paid' : 'Unpaid'}
+                      {paid && method && <span className="font-medium opacity-80">· {PAYMENT_LABEL[method]}</span>}
                     </button>
-                    {!paid && (
+                    {!paid && payingId !== sale.id && (
                       <button
                         type="button"
-                        onClick={() => handleTogglePaid(sale.id, paid)}
+                        onClick={() => setPayingId(sale.id)}
                         className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-accent text-canvas hover:bg-accent-2 transition-colors"
                       >
                         <svg width="11" height="11" viewBox="0 0 13 13" fill="none" aria-hidden="true">
@@ -674,6 +675,29 @@ export default function SalesClient({
                         </svg>
                         Mark paid
                       </button>
+                    )}
+                    {!paid && payingId === sale.id && (
+                      <span role="group" aria-label="Paid by" className="inline-flex items-center gap-1 p-0.5 rounded-full bg-surface-2 border border-hair">
+                        <span className="pl-2 pr-0.5 text-[11px] text-ink-4">Paid by</span>
+                        {PAY_CHOICES.slice(0, 4).map(m => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => handleTogglePaid(sale.id, false, m)}
+                            className="px-2.5 py-0.5 rounded-full text-xs font-semibold text-ink-2 bg-canvas border border-hair hover:border-accent/50 hover:text-accent transition-colors active:scale-[0.97]"
+                          >
+                            {PAYMENT_LABEL[m]}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setPayingId(null)}
+                          className="px-1.5 text-ink-4 hover:text-ink"
+                          aria-label="Cancel"
+                        >
+                          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                        </button>
+                      </span>
                     )}
 
                     <div className="flex-1 min-w-0" />
@@ -921,6 +945,26 @@ export default function SalesClient({
               Mark as <span className="text-warn font-medium">unpaid</span> <span className="text-ink-4">(open tab / utang / pending GCash)</span>
             </span>
           </label>
+
+          {!newSaleUnpaid && (
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-ink-3 uppercase tracking-wider">Paid by</p>
+              <div role="radiogroup" aria-label="Paid by" className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-2 border border-hair">
+                {PAY_CHOICES.map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={payMethod === m}
+                    onClick={() => setPayMethod(m)}
+                    className={`py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.97] ${payMethod === m ? 'bg-canvas text-ink shadow-sm border border-hair' : 'text-ink-3 hover:text-ink'}`}
+                  >
+                    {PAYMENT_LABEL[m]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {error && <p className="text-sm text-danger">{error}</p>}
 

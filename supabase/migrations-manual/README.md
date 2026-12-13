@@ -30,6 +30,11 @@ re-running on a partially-set-up DB is safe.
    invites a teammate by email), with RLS on and no public policies. Drizzle's
    `0006_staff_invites` creates the same table with `IF NOT EXISTS`, so either
    can run first.
+5. `0015_payments_and_day_closes.sql` — `sale_payments` (how each sale was
+   paid) and `day_closes` (the daily cash drawer count), with RLS. Drizzle's
+   `0007_payments_and_day_closes` creates the same tables with `IF NOT EXISTS`.
+   The app keeps working before this runs; payment methods just aren't saved
+   and Close Day asks for this update before it saves a count.
 
 ## Fresh-install setup
 

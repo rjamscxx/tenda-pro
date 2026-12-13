@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
+import ExportMenu from '@/components/ui/ExportMenu'
 import { useSearchParams } from 'next/navigation'
 import Modal from '@/components/ui/Modal'
 import { createExpense, updateExpense, deleteExpense } from './actions'
@@ -65,14 +66,6 @@ function filterByPeriod(rows: Expense[], period: Period): Expense[] {
     if (period === 'month') return d >= monthStart
     return true
   })
-}
-
-function downloadCSV(filename: string, content: string) {
-  const blob = new Blob(['﻿' + content], { type: 'text/csv;charset=utf-8;' })
-  const url  = URL.createObjectURL(blob)
-  const a    = document.createElement('a')
-  a.href = url; a.download = filename; a.click()
-  URL.revokeObjectURL(url)
 }
 
 export default function ExpensesClient({ expenses, vendors }: { expenses: Expense[]; vendors: string[] }) {
@@ -175,22 +168,6 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
     else toast(`${CATEGORIES.find(c => c.value === template.category)?.label ?? template.category} logged`)
   }
 
-  function exportCSV(rows: Expense[]) {
-    const header = 'Date,Category,Vendor,Amount,Recurring,Note'
-    const lines  = rows.map(e => {
-      const cat = CATEGORIES.find(c => c.value === e.category)?.label ?? e.category
-      return [
-        e.expensedAt,
-        cat,
-        e.vendor ?? '',
-        (e.amount / 100).toFixed(2),
-        e.isRecurring ? 'Yes' : 'No',
-        e.note ?? '',
-      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')
-    })
-    downloadCSV('expenses.csv', [header, ...lines].join('\r\n'))
-  }
-
   const byPeriod    = filterByPeriod(expenses, period)
   const byCat       = catFilter === 'all' ? byPeriod : byPeriod.filter(e => e.category === catFilter)
   const displayed   = search.trim()
@@ -222,15 +199,7 @@ export default function ExpensesClient({ expenses, vendors }: { expenses: Expens
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => exportCSV(displayed)}
-            className="px-3 py-2 rounded-lg bg-surface-2 border border-hair text-ink-3 hover:text-ink hover:bg-surface-3 text-xs font-medium transition-colors active:scale-[0.97] flex items-center gap-1.5"
-          >
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <path d="M2 9v2.5h9V9M6.5 1v7M4 6l2.5 2.5L9 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            CSV
-          </button>
+          {isOwner && <ExportMenu defaultMonth={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).slice(0, 7)} />}
           <button onClick={openAdd} className="px-4 py-2 btn-primary rounded-lg">
             + Log expense
           </button>

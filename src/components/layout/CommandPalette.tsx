@@ -124,7 +124,7 @@ const COMMANDS: Command[] = [
   { id: 'a-open-pos',   kind: 'action', label: 'Open POS',          hint: 'Action', href: '/pos',            icon: ic.pos,      keywords: 'charge order cart checkout' },
   { id: 'a-add-expense',kind: 'action', label: 'Add an expense',    hint: 'Action', href: '/expenses?add=1', icon: ic.plus,     keywords: 'new expense cost spend' },
   { id: 'a-add-dish',   kind: 'action', label: 'Add a dish',        hint: 'Action', href: '/menu?add=1',     icon: ic.plus,     keywords: 'new dish recipe menu item' },
-  { id: 'a-close-day',  kind: 'action', label: 'Close the day',     hint: 'Action', href: '/close-day',      icon: ic.closeDay, keywords: 'end of day eod summary reconcile', ownerOnly: true },
+  { id: 'a-close-day',  kind: 'action', label: 'Close the day',     hint: 'Action', href: '/close-day',      icon: ic.closeDay, keywords: 'end of day eod summary reconcile cash drawer count' },
 ]
 
 function score(cmd: Command, q: string): number {

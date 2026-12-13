@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Payment methods: the POS, the Sales form and "Mark paid" ask how each sale was paid (Cash, GCash, Maya, Card or Other). Confirmed online orders count as GCash. The receipt prints the method, each paid sale shows it in the Sales list, and "Settle all" asks which method to use.
+- Money in by method: the dashboard, the Close of Day summary, Close Day and Reports show today's or the month's payments split by Cash, GCash, Maya and Card. Older sales from before this update show as "Not recorded".
+- Cash drawer count on Close Day: enter the opening float, cash paid out and the cash counted. The app works out the expected cash from today's cash sales and shows whether the drawer is balanced, over or short. Each day's count is saved, and the owner sees the last two weeks of counts. Staff can open Close Day to count the drawer and see the expected amount only after saving.
+- Export for your books (owner only): an Export menu on Sales, Expenses and Reports downloads a month of every sale (items, total, how it was paid, who rang it up), every expense, or daily totals (revenue, money in by method, expenses, drawer count) as a spreadsheet for BIR records or an accountant.
+- The sample business now includes payment methods for every paid sale and a week of drawer counts.
+- Payment methods and drawer counts need `npm run db:apply-manual` once for the new sale_payments and day_closes tables (0015). Until then the app works as before and these simply aren't saved.
 - POS cash received: tap Exact or a likely bill (₱350, ₱400, ₱500, ₱1,000 and so on) or type an amount, and the checkout shows the change or how much is short. The receipt prints Cash and Change.
 - The sidebar shows how many ingredients are at or below their low-stock level next to Inventory.
 
@@ -21,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 - Deleting the account also removes the staff sign-ins on it, so a former staff member can't sign in to an empty account.
+- The close-out email and the daily digest escape customer, dish and vendor names, so a name typed on the public online menu can't add links or markup to the owner's email.
+- Rejecting an online order is owner only, like deleting a sale. Staff still confirm orders.
+- Exported spreadsheets turn text that starts like a formula (for example a customer name beginning with "=") into plain text, so it can't run when the file is opened.
 
 
 ### Added

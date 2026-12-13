@@ -50,6 +50,13 @@
       "when": 1797169949405,
       "tag": "0006_staff_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797172986083,
+      "tag": "0007_payments_and_day_closes",
+      "breakpoints": true
     }
   ]
 }

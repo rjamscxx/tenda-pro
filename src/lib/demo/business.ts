@@ -8,6 +8,7 @@
 // Everything is clearly sample data: suppliers, phones and people are made up,
 // and the venue created by scripts/seed-demo.ts is named "(Sample)".
 
+import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payments'
 import { SHIFT_TYPES, hourlyRateCents, computeGrossPayCents, type ShiftTypeKey, type ShiftStatusKey } from '@/app/(dashboard)/shifts/lib'
 
 export const SAMPLE_VENUE_NAME = 'Kusina ni Aling Nena (Sample)'
@@ -461,13 +462,53 @@ export function buildDemoBusiness(opts: BuildOptions) {
     }
   }
 
+  // How each paid sale was paid, and a week of end-of-day drawer counts.
+  // A separate random stream, so adding these doesn't change any sale above.
+  const payRng = makeRng((opts.seed ?? 20261213) + 7)
+  const salePayments: { id: string; venueId: string; saleId: string; method: PaymentMethod; amount: number; paidAt: Date; userId: string | null }[] = []
+  for (const s of sales) {
+    if (!s.isPaid) continue
+    const method: PaymentMethod = s.channel === 'delivery'
+      ? (s.note === 'Messenger order' ? 'gcash' : 'other')
+      : payRng.weighted<PaymentMethod>([['cash', 62], ['gcash', 28], ['maya', 6], ['card', 4]])
+    // A settled tab is paid a day or two after it was rung up.
+    let paidAt = s.soldAt
+    if (s.customerName) {
+      const later = new Date(s.soldAt.getTime() + payRng.int(1, 2) * 86_400_000)
+      paidAt = later.getTime() < now.getTime() ? later : now
+    }
+    salePayments.push({ id: uuid(), venueId, saleId: s.id, method, amount: s.total, paidAt, userId: s.userId })
+  }
+
+  const OPENING_FLOAT = cents(1500)
+  const dayCloses: {
+    id: string; venueId: string; businessDate: string; openingFloat: number; cashOut: number; cashSales: number
+    expectedCash: number; countedCash: number; difference: number; paymentTotals: Record<PaymentMethod, number>
+    note: string | null; closedBy: string | null; closedAt: Date
+  }[] = []
+  for (let back = Math.min(6, days - 1); back >= 1; back--) {
+    const date = addDays(today, -back)
+    const totals = Object.fromEntries(PAYMENT_METHODS.map(m => [m, 0])) as Record<PaymentMethod, number>
+    for (const p of salePayments) if (manilaDate(p.paidAt) === date) totals[p.method] += p.amount
+    const cashOut = cents(payRng.pick([0, 0, 150, 280, 420]))
+    const expected = OPENING_FLOAT + totals.cash - cashOut
+    // Most nights balance; now and then the drawer is a little over or short.
+    const diff = payRng.weighted<number>([[0, 70], [-cents(20), 10], [cents(10), 8], [-cents(75), 7], [cents(50), 5]])
+    dayCloses.push({
+      id: uuid(), venueId, businessDate: date, openingFloat: OPENING_FLOAT, cashOut, cashSales: totals.cash,
+      expectedCash: expected, countedCash: expected + diff, difference: diff, paymentTotals: totals,
+      note: diff < -cents(50) ? 'Short; may be wrong change on a ₱1,000 bill' : null,
+      closedBy: userId, closedAt: manilaInstant(date, 21, 10),
+    })
+  }
+
   return {
     venueSettings: {
       monthlyRevenueGoal: cents(350000),
       monthlyExpenseBudget: cents(260000),
       foodCostTarget: 35,
     },
-    suppliers, ingredients, dishes, recipeItems, sales, saleItems,
+    suppliers, ingredients, dishes, recipeItems, sales, saleItems, salePayments, dayCloses,
     employees, shifts, payrollRuns, payrollItems, expenses, wasteLogs,
     checklistTemplates, checklistItems, checklistRuns, checklistRunItems,
   }

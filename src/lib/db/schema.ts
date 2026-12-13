@@ -192,6 +192,51 @@ export const saleItems = pgTable('sale_items', {
   unitCost:   integer('unit_cost').notNull(),  // cents, snapshot at sale time
 }, (t) => [index('sale_items_sale_idx').on(t.saleId)])
 
+// ── Sale Payments ─────────────────────────────────────────────────────────────
+// How a sale was paid. A sale paid in full at the counter gets one row; an
+// open tab gets its row when it is settled, dated then, so the day's cash
+// drawer counts what came in that day. Kept in its own table so a sale can be
+// split across methods later, and so older sales simply have none.
+
+export const PAYMENT_METHODS = ['cash', 'gcash', 'maya', 'card', 'other'] as const
+export type PaymentMethod = typeof PAYMENT_METHODS[number]
+
+export const salePayments = pgTable('sale_payments', {
+  id:        uuid('id').primaryKey().defaultRandom(),
+  venueId:   uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  saleId:    uuid('sale_id').notNull().references(() => sales.id, { onDelete: 'cascade' }),
+  method:    text('method', { enum: PAYMENT_METHODS }).notNull(),
+  amount:    integer('amount').notNull(), // cents
+  paidAt:    timestamp('paid_at', { withTimezone: true }).notNull().defaultNow(),
+  userId:    uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('sale_payments_sale_idx').on(t.saleId),
+  index('sale_payments_venue_paid_idx').on(t.venueId, t.paidAt),
+])
+
+// ── Day Closes ────────────────────────────────────────────────────────────────
+// One per venue per business day: the cash drawer count against what the
+// day's cash payments say should be there, plus the day's totals by method.
+
+export const dayCloses = pgTable('day_closes', {
+  id:            uuid('id').primaryKey().defaultRandom(),
+  venueId:       uuid('venue_id').notNull().references(() => venues.id, { onDelete: 'cascade' }),
+  businessDate:  date('business_date').notNull(),
+  openingFloat:  integer('opening_float').notNull().default(0), // cents
+  cashOut:       integer('cash_out').notNull().default(0),      // cents paid out of the drawer
+  cashSales:     integer('cash_sales').notNull().default(0),    // cents
+  expectedCash:  integer('expected_cash').notNull().default(0), // cents
+  countedCash:   integer('counted_cash').notNull(),             // cents
+  difference:    integer('difference').notNull(),               // counted - expected, cents
+  paymentTotals: jsonb('payment_totals').$type<Record<string, number>>().notNull().default({}),
+  note:          text('note'),
+  closedBy:      uuid('closed_by').references(() => users.id, { onDelete: 'set null' }),
+  closedAt:      timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique('day_closes_venue_date_unique').on(t.venueId, t.businessDate),
+])
+
 // ── Expenses ──────────────────────────────────────────────────────────────────
 
 export const expenses = pgTable('expenses', {
