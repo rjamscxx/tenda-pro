@@ -2,13 +2,16 @@ import { type EmailOtpType } from '@supabase/supabase-js'
 import { type NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { safeNextPath } from '@/lib/route-access'
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code       = searchParams.get('code')
   const token_hash = searchParams.get('token_hash')
   const type       = searchParams.get('type') as EmailOtpType | null
-  const next       = searchParams.get('next') ?? '/dashboard'
+  // Only same-site paths: '?next=@evil.com' would otherwise turn the origin
+  // into a username and send the visitor to another site.
+  const next       = safeNextPath(searchParams.get('next'))
 
   const cookieStore = await cookies()
 

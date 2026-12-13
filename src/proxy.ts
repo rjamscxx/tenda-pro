@@ -1,8 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-
-const PUBLIC_ROUTES = ['/login', '/signup']
-const SEMI_PUBLIC = ['/onboarding', '/']
+import { routeAccess } from '@/lib/route-access'
 
 export async function proxy(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -36,18 +34,27 @@ export async function proxy(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }))
   const { pathname } = request.nextUrl
 
-  const isPublic = PUBLIC_ROUTES.some((r) => pathname.startsWith(r))
-  const isSemiPublic = SEMI_PUBLIC.some((r) => pathname.startsWith(r))
+  const access = routeAccess(pathname)
 
-  if (!user && !isPublic && !isSemiPublic) {
+  if (!user && access === 'private') {
+    // API callers get a plain 401 rather than an HTML login page.
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    // A server action handles a lapsed session itself (requireVenue redirects
+    // inside the action), which the client follows cleanly; a redirect here
+    // would hand the action an HTML page it can't read.
+    if (request.headers.has('next-action')) return supabaseResponse
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    url.search = ''
     return NextResponse.redirect(url)
   }
 
-  if (user && isPublic) {
+  if (user && access === 'guest') {
     const url = request.nextUrl.clone()
     url.pathname = '/dashboard'
+    url.search = ''
     return NextResponse.redirect(url)
   }
 
