@@ -10,6 +10,7 @@ const KINDS = [
   { kind: 'daily',    label: 'Daily totals',  hint: 'A line per day: revenue, GCash, cash, expenses, drawer' },
   { kind: 'sales',    label: 'Every sale',    hint: 'Date, items, total, how it was paid, who rang it up' },
   { kind: 'expenses', label: 'Every expense', hint: 'Date, category, vendor, amount' },
+  { kind: 'discounts', label: 'Senior and PWD book', hint: 'Each senior or PWD sale with the ID used' },
 ] as const
 
 export default function ExportMenu({

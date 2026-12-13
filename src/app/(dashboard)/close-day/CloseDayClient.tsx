@@ -126,6 +126,12 @@ export default function CloseDayClient({
           >
             Z-reading
           </Link>
+          <Link
+            href="/close-day/discount-book"
+            className="px-3 py-2 rounded-lg bg-surface-2 border border-hair text-ink-3 hover:text-ink hover:bg-surface-3 text-xs font-medium transition-colors active:scale-[0.97]"
+          >
+            Senior &amp; PWD book
+          </Link>
           <button
             onClick={handleEmail}
             disabled={sending}
