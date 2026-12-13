@@ -119,6 +119,7 @@ function NavItem({
   isUserPremium,
   onClose,
   badge,
+  badgeTone = 'danger',
 }: {
   href: string
   label: string
@@ -129,6 +130,7 @@ function NavItem({
   isUserPremium?: boolean
   onClose?: () => void
   badge?: number
+  badgeTone?: 'danger' | 'warn'
 }) {
   const pathname = usePathname()
   const router   = useRouter()
@@ -181,7 +183,7 @@ function NavItem({
         </span>
       )}
       {badge && !locked && !isPending && (
-        <span className="ml-auto shrink-0 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center">
+        <span className={`ml-auto shrink-0 min-w-[18px] h-[18px] px-1 rounded-full ${badgeTone === 'warn' ? 'bg-warn/15 text-warn' : 'bg-danger text-white'} text-[10px] font-bold tabular flex items-center justify-center`}>
           {badge > 9 ? '9+' : badge}
         </span>
       )}
@@ -213,9 +215,10 @@ interface SidebarProps {
   isAdmin?: boolean
   onClose?: () => void
   pendingSubRequests?: number
+  lowStockCount?: number
 }
 
-export default function Sidebar({ venueName, venues, activeVenueId, fullName, role, isPro, isPremium, isAdmin, onClose, pendingSubRequests }: SidebarProps) {
+export default function Sidebar({ venueName, venues, activeVenueId, fullName, role, isPro, isPremium, isAdmin, onClose, pendingSubRequests, lowStockCount }: SidebarProps) {
   const router = useRouter()
 
   async function handleSignOut() {
@@ -297,7 +300,12 @@ export default function Sidebar({ venueName, venues, activeVenueId, fullName, ro
               </div>
               <div className="space-y-0.5">
                 {visible.map(({ href, label, icon, proOnly, premiumOnly }) => (
-                  <NavItem key={href} href={href} label={label} icon={icon} proOnly={proOnly} premiumOnly={premiumOnly} isUserPro={isPro} isUserPremium={isPremium} onClose={onClose} />
+                  <NavItem
+                    key={href} href={href} label={label} icon={icon} proOnly={proOnly} premiumOnly={premiumOnly}
+                    isUserPro={isPro} isUserPremium={isPremium} onClose={onClose}
+                    badge={href === '/inventory' && lowStockCount ? lowStockCount : undefined}
+                    badgeTone="warn"
+                  />
                 ))}
               </div>
             </div>
