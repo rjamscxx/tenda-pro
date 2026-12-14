@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Claude connector (owner only, Pro): connect Claude to Tenda Pro and ask about sales, payment methods, top dishes, food cost and profit, expenses, stock, Z-readings, drawer counts and open orders. Read only. Connect from Claude with the address in Settings → Claude connector, or make an access token there for Claude Code. Each connection can be disconnected in Settings, and the latest questions are listed there. See docs/claude-connector.md.
+- The Claude connector needs `npm run db:apply-manual` once for its new tables (0018). Until then the rest of the app works as before.
+- Signing in from a link (like the Claude connect page) now returns you to that page instead of the dashboard.
 - Payment methods: the POS, the Sales form and "Mark paid" ask how each sale was paid (Cash, GCash, Maya, Card or Other). Confirmed online orders count as GCash. The receipt prints the method, each paid sale shows it in the Sales list, and "Settle all" asks which method to use.
 - Money in by method: the dashboard, the Close of Day summary, Close Day and Reports show today's or the month's payments split by Cash, GCash, Maya and Card. Older sales from before this update show as "Not recorded".
 - Cash drawer count on Close Day: enter the opening float, cash paid out and the cash counted. The app works out the expected cash from today's cash sales and shows whether the drawer is balanced, over or short. Each day's count is saved, and the owner sees the last two weeks of counts. Staff can open Close Day to count the drawer and see the expected amount only after saving.

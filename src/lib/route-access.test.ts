@@ -21,6 +21,23 @@ describe('routeAccess', () => {
     expect(routeAccess(p)).toBe('private')
   })
 
+  it.each([
+    '/api/mcp', '/api/oauth/token', '/api/oauth/register', '/oauth/authorize',
+    '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource/api/mcp',
+  ])('Claude connector paths check their own sign-in: %s', (p) => {
+    expect(routeAccess(p)).toBe('open')
+  })
+
+  it('does not open look-alikes of the connector paths', () => {
+    expect(routeAccess('/api/mcpx')).toBe('private')
+    expect(routeAccess('/oauthx')).toBe('private')
+  })
+
+  it('keeps an OAuth consent link as a same-site next path', () => {
+    const next = '/oauth/authorize?client_id=tenda_abc&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&state=x'
+    expect(safeNextPath(next)).toBe(next)
+  })
+
   it('matches whole path segments only', () => {
     expect(routeAccess('/menu')).toBe('private')     // not the public /m
     expect(routeAccess('/login-help')).toBe('private') // not /login

@@ -14,6 +14,17 @@ const nextConfig: NextConfig = {
     root: __dirname,
   },
 
+  // The Claude connector's OAuth documents live under /.well-known, which the
+  // app router can't hold as a folder, so they're rewritten to API routes.
+  async rewrites() {
+    return [
+      { source: '/.well-known/oauth-authorization-server', destination: '/api/oauth/metadata' },
+      { source: '/.well-known/oauth-authorization-server/:path*', destination: '/api/oauth/metadata' },
+      { source: '/.well-known/oauth-protected-resource', destination: '/api/oauth/protected-resource' },
+      { source: '/.well-known/oauth-protected-resource/:path*', destination: '/api/oauth/protected-resource' },
+    ];
+  },
+
   async headers() {
     return [{
       source: '/:path*',

@@ -47,6 +47,12 @@ re-running on a partially-set-up DB is safe.
    same table with `IF NOT EXISTS`. Before this runs, sales still save with the
    right total, but the POS won't take a senior or PWD discount (it needs the
    ID number kept) and reprints show one adjustment line.
+8. `0018_claude_connector.sql` — `mcp_oauth_clients`, `mcp_oauth_codes`,
+   `mcp_tokens` and `mcp_tool_calls` for the Claude connector (MCP), with RLS
+   on and no policies, since only the server reads them. Drizzle's
+   `0010_claude_connector` creates the same tables with `IF NOT EXISTS`. Before
+   this runs, the rest of the app works; Settings asks for this update and the
+   connector answers "needs a database update".
 
 ## Fresh-install setup
 

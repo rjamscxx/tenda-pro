@@ -24,6 +24,10 @@ const OPEN = [
   '/api/health',
   '/api/cron',
   '/api/pwa-icon',
+  '/api/mcp',           // Claude connector: checks its own Bearer token
+  '/api/oauth',         // Claude connector: OAuth register, token, metadata
+  '/oauth',             // consent page; sends a signed-out owner to /login itself
+  '/.well-known',       // OAuth discovery documents
   '/opengraph-image',
   '/twitter-image',
 ]

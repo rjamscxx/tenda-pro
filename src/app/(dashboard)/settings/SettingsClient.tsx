@@ -202,6 +202,9 @@ const ACTION_LABEL: Record<string, string> = {
   'sale.updated':    'Edited sale',
   'expense.updated': 'Edited expense',
   'receipt.reprinted': 'Reprinted receipt',
+  'claude.connected':  'Connected Claude',
+  'claude.token_created': 'Made a Claude access token',
+  'claude.revoked':    'Disconnected Claude',
 }
 
 function activitySummary(entry: ActivityEntry): string {
@@ -215,6 +218,9 @@ function activitySummary(entry: ActivityEntry): string {
   }
   if (entry.tableName === 'dishes') {
     return `${label}: ${d.name ?? ''}`
+  }
+  if (entry.action.startsWith('claude.') && typeof d.name === 'string') {
+    return `${label}: ${d.name}`
   }
   if (entry.action === 'receipt.reprinted' && typeof d.receiptNo === 'number') {
     return `${label} No. ${formatReceiptNo(d.receiptNo)}`

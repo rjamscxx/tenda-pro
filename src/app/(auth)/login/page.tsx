@@ -4,13 +4,17 @@ import { createClient } from '@/lib/supabase/server'
 import TendaLogo from '@/components/ui/TendaLogo'
 import Wordmark from '@/components/ui/Wordmark'
 import LoginForm from './LoginForm'
+import { safeNextPath } from '@/lib/route-access'
 
 export const metadata = { title: 'Sign in — Tenda Pro' }
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const { next: rawNext } = await searchParams
+  // Where to go after signing in, e.g. back to the Claude connect page.
+  const next = safeNextPath(typeof rawNext === 'string' ? rawNext : null)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (user) redirect('/dashboard')
+  if (user) redirect(next)
 
   return (
     <div className="w-full max-w-sm space-y-4">
@@ -36,7 +40,7 @@ export default async function LoginPage() {
             <p className="text-sm text-ink-3">Your business, at a glance.</p>
           </div>
         </div>
-        <LoginForm />
+        <LoginForm next={next} />
       </div>
     </div>
   )

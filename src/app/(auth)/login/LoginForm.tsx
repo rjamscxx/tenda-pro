@@ -13,7 +13,7 @@ function friendlyError(msg: string): string {
   return SUPABASE_ERRORS[msg] ?? msg
 }
 
-export default function LoginForm() {
+export default function LoginForm({ next = '/dashboard' }: { next?: string }) {
   const router = useRouter()
   const [email, setEmail]       = useState('')
   const [password, setPassword] = useState('')
@@ -36,7 +36,7 @@ export default function LoginForm() {
     }
 
     router.refresh()
-    router.push('/dashboard')
+    router.push(next)
   }
 
   return (

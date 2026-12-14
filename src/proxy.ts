@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { routeAccess } from '@/lib/route-access'
+import { routeAccess, safeNextPath } from '@/lib/route-access'
 
 export async function proxy(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -52,10 +52,9 @@ export async function proxy(request: NextRequest) {
   }
 
   if (user && access === 'guest') {
-    const url = request.nextUrl.clone()
-    url.pathname = '/dashboard'
-    url.search = ''
-    return NextResponse.redirect(url)
+    // Keep a same-site ?next= (the Claude connect page sends people here).
+    const next = safeNextPath(request.nextUrl.searchParams.get('next'))
+    return NextResponse.redirect(new URL(next, request.url))
   }
 
   return supabaseResponse
