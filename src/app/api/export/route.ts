@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { sales, saleItems, dishes, expenses, salePayments, dayCloses, users, saleReceipts, saleAdjustments } from '@/lib/db/schema'
 import { formatReceiptNo } from '@/lib/receipts'
 import { DISCOUNT_LABEL, type DiscountKind } from '@/lib/discounts'
+import { bookTotals, getDiscountBook } from '@/lib/queries/discountBook'
 import { requireVenue } from '@/lib/queries/auth'
 import { canSeeFinancials } from '@/lib/permissions'
 import { isMissingTable } from '@/lib/queries/payments'
@@ -250,6 +251,31 @@ async function dailyCsv(venue: Venue, r: ExportRange): Promise<string> {
   return toCsv(header, body)
 }
 
+// The senior citizen and PWD sales book: one line per discounted sale, with
+// the ID used, and totals for each kind.
+async function discountsCsv(venue: Venue, r: ExportRange): Promise<string> {
+  const tz = venue.timezone
+  const rows = await getDiscountBook(venue.id, r.start, r.end)
+  const header = [
+    'Date', 'Time', 'Receipt no.', 'Type', 'Name', 'ID no.', 'Card holders', 'Diners',
+    'Gross (PHP)', 'VAT-exempt sales (PHP)', 'VAT removed (PHP)', '20% discount (PHP)', 'Paid (PHP)',
+  ]
+  if (rows === null) return toCsv(header, [['Senior and PWD discounts start saving after the database update.']])
+  const body: CsvCell[][] = rows.map(x => [
+    localDay(x.soldAt, tz),
+    x.soldAt.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }),
+    x.receiptNo ? formatReceiptNo(x.receiptNo) : '',
+    x.kind === 'senior' ? 'Senior citizen' : 'PWD',
+    x.holderName, x.holderIdNumber, x.qualified, x.diners,
+    pesos(x.gross), pesos(x.vatExemptSales), pesos(x.vatRemoved), pesos(x.discount), pesos(x.net),
+  ])
+  const t = bookTotals(rows)
+  const line = (label: string, k: typeof t.all): CsvCell[] =>
+    [label, '', '', '', '', '', '', `${k.count} sales`, pesos(k.gross), pesos(k.vatExemptSales), pesos(k.vatRemoved), pesos(k.discount), pesos(k.net)]
+  body.push([], line('Senior citizen total', t.senior), line('PWD total', t.pwd), line('Total', t.all))
+  return toCsv(header, body)
+}
+
 function slug(name: string): string {
   return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'tenda'
 }
@@ -262,13 +288,14 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams
   const kind = q.get('kind') as ExportKind
   if (!(EXPORT_KINDS as readonly string[]).includes(kind)) {
-    return NextResponse.json({ error: 'Pick sales, expenses or daily totals.' }, { status: 400 })
+    return NextResponse.json({ error: 'Pick sales, expenses, daily totals or the senior and PWD book.' }, { status: 400 })
   }
   const range = parseExportRange({ month: q.get('month'), from: q.get('from'), to: q.get('to') }, venue.timezone)
   if ('error' in range) return NextResponse.json({ error: range.error }, { status: 400 })
 
   const csv = kind === 'sales' ? await salesCsv(venue, dbUser.accountId, range)
     : kind === 'expenses' ? await expensesCsv(venue, range)
+    : kind === 'discounts' ? await discountsCsv(venue, range)
     : await dailyCsv(venue, range)
 
   const file = `${slug(venue.name)}-${kind}-${range.label}.csv`

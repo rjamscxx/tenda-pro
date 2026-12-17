@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Senior and PWD sales show a Senior or PWD pill with the last four characters of the ID in the Sales list.
 - Senior and PWD discounts need `npm run db:apply-manual` once for the new sale_adjustments table (0017; the same run covers 0014 to 0016). Until then the Senior and PWD buttons stay switched off, and other discounts and service charges work as before.
 - The sidebar shows how many ingredients are at or below their low-stock level next to Inventory.
+- Senior and PWD sales book (owner only): Close Day has a new "Senior & PWD book" page listing every senior citizen and PWD sale for a month, with the receipt number, cardholder's name and ID, the gross, the VAT taken off, the 20% discount and what was paid, plus totals for seniors, PWD and the month. Print it or download it as a spreadsheet; the Export menu has it too.
+- X-reading: opening today's report before the drawer is counted now shows it as an X-reading, the day so far. It becomes the Z-reading once the day is closed.
+- The sample business now has a few senior and PWD tables with their discounts and made-up cardholders.
 
 ### Changed
 - Receipts and the Z-reading show centavos (₱62.50), and the POS and Sales list show them whenever a total isn't whole pesos, so a senior or PWD bill adds up exactly.

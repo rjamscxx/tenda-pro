@@ -60,6 +60,10 @@ export default async function ZReadingPage({ searchParams }: { searchParams: Pro
     openingFloat: z.close.openingFloat, cashSales: z.close.cashSales, cashOut: z.close.cashOut, counted: z.close.countedCash,
   }) : null
   const adj = z.adjustments
+  // Today, before the drawer is counted, the day is still open: this is an
+  // X-reading (a reading so far), not the end-of-day Z-reading.
+  const isX = date === today && !z.close
+  const title = isX ? 'X-reading' : 'Z-reading'
   const methods = z.payments ? PAYMENT_METHODS.filter(m => z.payments![m] > 0) : []
   const paidTotal = z.payments ? PAYMENT_METHODS.reduce((t, m) => t + z.payments![m], 0) : 0
 
@@ -67,7 +71,7 @@ export default async function ZReadingPage({ searchParams }: { searchParams: Pro
     <div className="p-4 sm:p-6 max-w-xl mx-auto w-full space-y-4">
       <style>{`
         @media print {
-          * { visibility: hidden !important; animation: none !important; }
+          * { visibility: hidden !important; animation: none !important; transition: none !important; }
           #z-print, #z-print * {
             visibility: visible !important;
             -webkit-print-color-adjust: exact !important;
@@ -84,8 +88,12 @@ export default async function ZReadingPage({ searchParams }: { searchParams: Pro
       <div className="glass rounded-xl px-5 py-4 flex items-center gap-3 flex-wrap print:hidden">
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-semibold uppercase tracking-widest text-accent">Close of day</p>
-          <h1 className="text-xl font-semibold text-ink tracking-tight">Z-reading</h1>
-          <p className="text-sm text-ink-3 mt-0.5">The day&apos;s totals in one printable slip.</p>
+          <h1 className="text-xl font-semibold text-ink tracking-tight">{title}</h1>
+          <p className="text-sm text-ink-3 mt-0.5">
+            {isX
+              ? 'Today so far. It becomes the Z-reading once you count the drawer on Close Day.'
+              : 'The day\u2019s totals in one printable slip.'}
+          </p>
         </div>
         <ZReadingTools date={date} today={today} />
       </div>
@@ -103,7 +111,8 @@ export default async function ZReadingPage({ searchParams }: { searchParams: Pro
           {p?.address && <p className="text-[11px] mt-0.5" style={{ color: '#6b7280' }}>{p.address}</p>}
           {p?.tin && <p className="text-[11px] tabular mt-0.5" style={{ color: '#6b7280' }}>{venue.vatRegistered ? 'VAT Reg TIN' : 'Non-VAT Reg TIN'} {p.tin}</p>}
           {p?.ptuNumber && <p className="text-[11px] tabular" style={{ color: '#6b7280' }}>PTU No. {p.ptuNumber}</p>}
-          <p className="text-[11px] font-bold uppercase tracking-[0.2em] mt-3">Z-reading</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.2em] mt-3">{title}</p>
+          {isX && <p className="text-[11px]" style={{ color: '#6b7280' }}>Day still open · as of {printedAt}</p>}
           <p className="text-[12px] mt-0.5" style={{ color: '#374151' }}>{longDate}</p>
         </div>
 
