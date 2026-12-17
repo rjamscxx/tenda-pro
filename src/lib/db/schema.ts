@@ -486,6 +486,74 @@ export const checklistRunItems = pgTable('checklist_run_items', {
   index('checklist_run_items_run_idx').on(t.runId),
 ])
 
+// ── Claude connector (MCP) ────────────────────────────────────────────────────
+// An owner connects Claude to their business, read-only. Claude signs in
+// through OAuth (claude.ai, Claude Desktop) or with a personal access token
+// made in Settings (Claude Code). Only a hash of each token is kept; the token
+// itself is shown once. Created in supabase/migrations-manual/0018.
+
+// Apps that registered themselves to start an OAuth sign-in (RFC 7591).
+export const mcpOauthClients = pgTable('mcp_oauth_clients', {
+  clientId:     text('client_id').primaryKey(),
+  clientName:   text('client_name'),
+  redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
+  createdAt:    timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// One-time codes handed back after the owner presses Allow. Kept 10 minutes.
+export const mcpOauthCodes = pgTable('mcp_oauth_codes', {
+  codeHash:      text('code_hash').primaryKey(),
+  clientId:      text('client_id').notNull().references(() => mcpOauthClients.clientId, { onDelete: 'cascade' }),
+  accountId:     uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  userId:        uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  redirectUri:   text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  expiresAt:     timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt:        timestamp('used_at', { withTimezone: true }),
+  createdAt:     timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+// A connection: a personal token, or an OAuth grant with its access and
+// refresh tokens. Revoking the row cuts Claude off at once.
+export const mcpTokens = pgTable('mcp_tokens', {
+  id:                  uuid('id').primaryKey().defaultRandom(),
+  accountId:           uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  userId:              uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind:                text('kind', { enum: ['personal', 'oauth'] }).notNull(),
+  name:                text('name').notNull(),
+  clientId:            text('client_id').references(() => mcpOauthClients.clientId, { onDelete: 'cascade' }),
+  tokenHash:           text('token_hash').notNull(),
+  tokenHint:           text('token_hint').notNull(),            // last 4 characters, to tell tokens apart
+  expiresAt:           timestamp('expires_at', { withTimezone: true }),          // null = until revoked
+  refreshHash:         text('refresh_hash'),
+  previousRefreshHash: text('previous_refresh_hash'),            // a reused old refresh token revokes the grant
+  refreshExpiresAt:    timestamp('refresh_expires_at', { withTimezone: true }),
+  lastUsedAt:          timestamp('last_used_at', { withTimezone: true }),
+  revokedAt:           timestamp('revoked_at', { withTimezone: true }),
+  createdAt:           timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique('mcp_tokens_token_hash_unique').on(t.tokenHash),
+  unique('mcp_tokens_refresh_hash_unique').on(t.refreshHash),
+  index('mcp_tokens_account_idx').on(t.accountId),
+  check('mcp_tokens_kind_check', sql`${t.kind} in ('personal', 'oauth')`),
+])
+
+// Every tool call Claude makes, for the owner's log and for rate limits.
+export const mcpToolCalls = pgTable('mcp_tool_calls', {
+  id:         uuid('id').primaryKey().defaultRandom(),
+  tokenId:    uuid('token_id').references(() => mcpTokens.id, { onDelete: 'set null' }),
+  accountId:  uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  venueId:    uuid('venue_id').references(() => venues.id, { onDelete: 'set null' }),
+  tool:       text('tool').notNull(),
+  ok:         boolean('ok').notNull(),
+  error:      text('error'),
+  durationMs: integer('duration_ms').notNull().default(0),
+  createdAt:  timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('mcp_tool_calls_token_created_idx').on(t.tokenId, t.createdAt),
+  index('mcp_tool_calls_account_created_idx').on(t.accountId, t.createdAt),
+])
+
 // ── Relations ─────────────────────────────────────────────────────────────────
 
 export const accountsRelations = relations(accounts, ({ many }) => ({
