@@ -3,7 +3,7 @@ import {
   venues, suppliers, ingredients, dishes, recipeItems, sales, saleItems,
   employees, shifts, payrollRuns, payrollItems, expenses, wasteLogs,
   checklistTemplates, checklistItems, checklistRuns, checklistRunItems,
-  salePayments, dayCloses, saleReceipts, receiptCounters, businessProfiles,
+  salePayments, dayCloses, saleReceipts, receiptCounters, businessProfiles, saleAdjustments,
 } from '@/lib/db/schema'
 import { isMissingTable } from '@/lib/queries/payments'
 import { eq } from 'drizzle-orm'
@@ -64,6 +64,11 @@ export async function seedDemoBusiness(
   await insertIfReady(tx, async sp => {
     await insertAll(data.salePayments, c => sp.insert(salePayments).values(c))
     if (!opts.starter) await insertAll(data.dayCloses, c => sp.insert(dayCloses).values(c))
+  })
+  // The senior and PWD discounts on a few tables. Their totals already
+  // include the discount, so without this table they read as plain sales.
+  await insertIfReady(tx, async sp => {
+    await insertAll(data.saleAdjustments, c => sp.insert(saleAdjustments).values(c))
   })
   // Receipt numbers only for the venue made just for the sample. A real
   // owner's numbering starts with their own first sale, not sample ones.

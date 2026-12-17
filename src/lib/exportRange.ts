@@ -3,7 +3,7 @@ import { zonedMidnight, zonedParts } from '@/lib/tz'
 // Which days an export covers. A month ("2026-12") or a from/to pair of days
 // ("2026-12-01" to "2026-12-15"), read as the venue's own calendar days.
 
-export const EXPORT_KINDS = ['sales', 'expenses', 'daily'] as const
+export const EXPORT_KINDS = ['sales', 'expenses', 'daily', 'discounts'] as const
 export type ExportKind = typeof EXPORT_KINDS[number]
 
 export interface ExportRange {

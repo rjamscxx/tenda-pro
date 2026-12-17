@@ -23,11 +23,36 @@ describe('buildDemoBusiness', () => {
     }
   })
 
-  it('makes each sale total match its items', () => {
-    const { sales, saleItems } = build()
+  it('makes each sale total match its items, less any senior or PWD discount', () => {
+    const { sales, saleItems, saleAdjustments } = build()
     const sum = new Map<string, number>()
     for (const i of saleItems) sum.set(i.saleId, (sum.get(i.saleId) ?? 0) + i.qty * i.unitPrice)
-    for (const s of sales) expect(sum.get(s.id)).toBe(s.total)
+    const adj = new Map(saleAdjustments.map(a => [a.saleId, a]))
+    for (const s of sales) {
+      const a = adj.get(s.id)
+      if (!a) { expect(sum.get(s.id)).toBe(s.total); continue }
+      expect(a.subtotal).toBe(sum.get(s.id))
+      expect(s.total).toBe(a.subtotal - a.statutoryDiscount)
+    }
+  })
+
+  it('gives a few paid dine-in tables a senior or PWD discount on one share', () => {
+    const { sales, saleAdjustments, salePayments } = build()
+    expect(saleAdjustments.length).toBeGreaterThan(5)
+    const byId = new Map(sales.map(s => [s.id, s]))
+    const paid = new Map<string, number>()
+    for (const p of salePayments) paid.set(p.saleId, (paid.get(p.saleId) ?? 0) + p.amount)
+    for (const a of saleAdjustments) {
+      const s = byId.get(a.saleId)!
+      expect(s.channel).toBe('dine_in')
+      expect(s.isPaid).toBe(true)
+      expect(['senior', 'pwd']).toContain(a.kind)
+      expect(a.qualified).toBe(1)
+      expect(a.statutoryDiscount).toBe(Math.round(Math.round(a.subtotal / a.diners) * 0.2))
+      expect(a.holderName).toBeTruthy()
+      expect(a.holderIdNumber).toBeTruthy()
+      expect(paid.get(a.saleId)).toBe(s.total)
+    }
   })
 
   it('links every recipe and sale item to a dish and ingredient that exist', () => {

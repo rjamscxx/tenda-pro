@@ -9,6 +9,7 @@
 // and the venue created by scripts/seed-demo.ts is named "(Sample)".
 
 import { PAYMENT_METHODS, type PaymentMethod } from '@/lib/payments'
+import { computeBill } from '@/lib/discounts'
 import { SHIFT_TYPES, hourlyRateCents, computeGrossPayCents, type ShiftTypeKey, type ShiftStatusKey } from '@/app/(dashboard)/shifts/lib'
 
 export const SAMPLE_VENUE_NAME = 'Kusina ni Aling Nena (Sample)'
@@ -152,6 +153,15 @@ const CLOSING_CHECKLIST = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /** Small seeded PRNG (mulberry32) so the sample business is repeatable. */
+// Made-up card holders for the sample's senior and PWD sales.
+const SENIOR_HOLDERS: [string, string][] = [
+  ['Remedios Santos', 'SC-2019-04417'], ['Ernesto Dela Cruz', 'SC-2017-11802'],
+  ['Corazon Reyes', 'SC-2021-00953'], ['Teodoro Bautista', 'SC-2016-07320'],
+]
+const PWD_HOLDERS: [string, string][] = [
+  ['Jomar Villanueva', 'PWD-0000-1183'], ['Kristine Mendoza', 'PWD-0000-2671'],
+]
+
 export function makeRng(seed: number) {
   let a = seed >>> 0
   const next = () => {
@@ -462,6 +472,31 @@ export function buildDemoBusiness(opts: BuildOptions) {
     }
   }
 
+  // A few dine-in tables include a senior citizen or PWD, with the 20%
+  // discount on their share. Its own random stream, so the sales above keep
+  // their items; only these tables' totals come down. The sample venue is
+  // not VAT-registered, so no VAT comes off first.
+  const discRng = makeRng((opts.seed ?? 20261213) + 11)
+  const saleAdjustments: {
+    saleId: string; venueId: string; kind: 'senior' | 'pwd'; subtotal: number; regularDiscount: number
+    vatRemoved: number; statutoryDiscount: number; vatExemptSales: number; serviceCharge: number
+    qualified: number; diners: number; holderName: string; holderIdNumber: string; createdAt: Date
+  }[] = []
+  for (const s of sales) {
+    if (s.channel !== 'dine_in' || !s.isPaid || s.customerName || !discRng.chance(0.04)) continue
+    const kind = discRng.chance(0.75) ? 'senior' as const : 'pwd' as const
+    const diners = discRng.weighted<number>([[1, 30], [2, 45], [3, 25]])
+    const bill = computeBill({ subtotal: s.total, vatRegistered: false, discount: { kind, qualified: 1, diners } })
+    if ('error' in bill) continue
+    const [holderName, holderIdNumber] = discRng.pick(kind === 'senior' ? SENIOR_HOLDERS : PWD_HOLDERS)
+    s.total = bill.total
+    saleAdjustments.push({
+      saleId: s.id, venueId, kind, subtotal: bill.subtotal, regularDiscount: 0, vatRemoved: bill.vatRemoved,
+      statutoryDiscount: bill.statutoryDiscount, vatExemptSales: bill.vatExemptSales, serviceCharge: 0,
+      qualified: 1, diners, holderName, holderIdNumber, createdAt: s.soldAt,
+    })
+  }
+
   // How each paid sale was paid, and a week of end-of-day drawer counts.
   // A separate random stream, so adding these doesn't change any sale above.
   const payRng = makeRng((opts.seed ?? 20261213) + 7)
@@ -528,7 +563,7 @@ export function buildDemoBusiness(opts: BuildOptions) {
       foodCostTarget: 35,
     },
     suppliers, ingredients, dishes, recipeItems, sales, saleItems, salePayments, dayCloses,
-    saleReceipts, receiptCounter, businessProfile,
+    saleReceipts, receiptCounter, businessProfile, saleAdjustments,
     employees, shifts, payrollRuns, payrollItems, expenses, wasteLogs,
     checklistTemplates, checklistItems, checklistRuns, checklistRunItems,
   }
