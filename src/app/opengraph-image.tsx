@@ -1,5 +1,16 @@
 import { ImageResponse } from 'next/og'
 import { SITE_HOST } from '@/lib/site'
+import {
+  BRAND,
+  CART_HANDLE,
+  CART_HANDLE_WIDTH,
+  CART_BASKET,
+  CART_BASKET_ROUND,
+  CART_TREND,
+  CART_TREND_WIDTH,
+  CART_WHEELS,
+  BADGE_MARK_TRANSFORM,
+} from '@/lib/brand'
 
 export const runtime = 'edge'
 export const size = { width: 1200, height: 630 }
@@ -38,21 +49,28 @@ export default async function Image() {
             gap: 16,
           }}
         >
-          <svg width="40" height="54" viewBox="0 0 24 32" fill="none">
-            <defs>
-              <linearGradient id="g" x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0%" stopColor={ACCENT} />
-                <stop offset="100%" stopColor={ACCENT} stopOpacity="0.5" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M17 5 C22 5 22 14 12 16 C2 18 2 27 7 27"
-              stroke="url(#g)"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-            <circle cx="7" cy="27" r="2.6" fill={ACCENT} />
-          </svg>
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 14,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: `linear-gradient(135deg, ${BRAND.light} 0%, ${BRAND.base} 50%, ${BRAND.deep} 100%)`,
+            }}
+          >
+            <svg width="52" height="52" viewBox="0 0 32 32" fill="none">
+              <g transform={BADGE_MARK_TRANSFORM}>
+                <path d={CART_HANDLE} stroke="white" strokeWidth={CART_HANDLE_WIDTH} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={CART_BASKET} fill="white" stroke="white" strokeWidth={CART_BASKET_ROUND} strokeLinejoin="round" />
+                <path d={CART_TREND} stroke={BRAND.base} strokeWidth={CART_TREND_WIDTH} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                {CART_WHEELS.map((w) => (
+                  <circle key={w.cx} cx={w.cx} cy={w.cy} r={w.r} fill="white" />
+                ))}
+              </g>
+            </svg>
+          </div>
           <span
             style={{
               fontSize: 36,

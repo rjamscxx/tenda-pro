@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- New logo: a cart with a rising sales line cut into the basket, on a smooth-corner orange tile. One shared design now drives the app, the browser icon, the phone home-screen icon and the link preview image (which still showed the old Sizzle mark).
+
+### Fixed
+- Forgot password, sign in, sign up and set new password no longer show a bare "Failed to fetch" when the sign-in service can't be reached; they say what happened and to try again. Rate limits and expired links get plain messages too.
+- The set-new-password page no longer spins forever on an expired, used or other-browser link. It shows why and offers a new link.
+
 ### Added
 - Payment methods: the POS, the Sales form and "Mark paid" ask how each sale was paid (Cash, GCash, Maya, Card or Other). Confirmed online orders count as GCash. The receipt prints the method, each paid sale shows it in the Sales list, and "Settle all" asks which method to use.
 - Money in by method: the dashboard, the Close of Day summary, Close Day and Reports show today's or the month's payments split by Cash, GCash, Maya and Card. Older sales from before this update show as "Not recorded".
