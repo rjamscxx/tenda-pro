@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- New logo: a cart with a rising sales line cut into the basket, on a smooth-corner orange tile. One shared design now drives the app, the browser icon, the phone home-screen icon and the link preview image (which still showed the old Sizzle mark).
+
+### Fixed
+- Forgot password, sign in, sign up and set new password no longer show a bare "Failed to fetch" when the sign-in service can't be reached; they say what happened and to try again. Rate limits and expired links get plain messages too.
+- The set-new-password page no longer spins forever on an expired, used or other-browser link. It shows why and offers a new link.
+
 ### Added
 - Claude connector (owner only, Pro): connect Claude to Tenda Pro and ask about sales, payment methods, top dishes, food cost and profit, expenses, stock, Z-readings, drawer counts and open orders. Read only. Connect from Claude with the address in Settings → Claude connector, or make an access token there for Claude Code. Each connection can be disconnected in Settings, and the latest questions are listed there. See docs/claude-connector.md.
 - The Claude connector needs `npm run db:apply-manual` once for its new tables (0018). Until then the rest of the app works as before.

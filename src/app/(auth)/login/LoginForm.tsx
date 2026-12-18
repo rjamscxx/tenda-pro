@@ -3,15 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-
-const SUPABASE_ERRORS: Record<string, string> = {
-  'Invalid login credentials': 'Incorrect email or password.',
-  'Email not confirmed':        'Please confirm your email before signing in.',
-}
-
-function friendlyError(msg: string): string {
-  return SUPABASE_ERRORS[msg] ?? msg
-}
+import { authErrorMessage } from '@/lib/auth-errors'
 
 export default function LoginForm({ next = '/dashboard' }: { next?: string }) {
   const router = useRouter()
@@ -26,11 +18,16 @@ export default function LoginForm({ next = '/dashboard' }: { next?: string }) {
     setLoading(true)
     setError('')
 
-    const supabase = createClient()
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+    let signInError: unknown = null
+    try {
+      const supabase = createClient()
+      ;({ error: signInError } = await supabase.auth.signInWithPassword({ email, password }))
+    } catch (err) {
+      signInError = err
+    }
 
     if (signInError) {
-      setError(friendlyError(signInError.message))
+      setError(authErrorMessage(signInError))
       setLoading(false)
       return
     }

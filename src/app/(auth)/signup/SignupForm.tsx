@@ -3,16 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-
-const SUPABASE_ERRORS: Record<string, string> = {
-  'User already registered':              'An account with this email already exists. Try signing in.',
-  'Password should be at least 6 characters': 'Password must be at least 8 characters.',
-  'Unable to validate email address: invalid format': 'That doesn\'t look like a valid email address.',
-}
-
-function friendlyError(msg: string): string {
-  return SUPABASE_ERRORS[msg] ?? msg
-}
+import { authErrorMessage } from '@/lib/auth-errors'
 
 // Loose PH-friendly phone validation. Accepts +63 or 09 starts, 10-13 digits
 // total once you strip whitespace, dashes and parens. Empty string allowed
@@ -48,14 +39,20 @@ export default function SignupForm({ defaultEmail = '' }: { defaultEmail?: strin
     // contact_number rides on the auth user_metadata so it survives the email
     // verification round-trip and onboarding can persist it into our users
     // table alongside fullName.
-    const { data, error: signUpError } = await supabase.auth.signUp({
-      email,
-      password,
-      options: { data: { contact_number: contactNumber.trim() || null } },
-    })
+    let data: Awaited<ReturnType<typeof supabase.auth.signUp>>['data'] = { user: null, session: null }
+    let signUpError: unknown = null
+    try {
+      ;({ data, error: signUpError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { contact_number: contactNumber.trim() || null } },
+      }))
+    } catch (err) {
+      signUpError = err
+    }
 
     if (signUpError) {
-      setError(friendlyError(signUpError.message))
+      setError(authErrorMessage(signUpError))
       setLoading(false)
       return
     }

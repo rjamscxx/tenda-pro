@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { authErrorMessage } from '@/lib/auth-errors'
 
 export default function ForgotPasswordForm() {
   const [email, setEmail]   = useState('')
@@ -14,12 +15,17 @@ export default function ForgotPasswordForm() {
     setLoading(true)
     setError('')
 
-    const supabase = createClient()
-    const redirectTo = `${window.location.origin}/reset-password`
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+    let resetError: unknown = null
+    try {
+      const supabase = createClient()
+      const redirectTo = `${window.location.origin}/reset-password`
+      ;({ error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo }))
+    } catch (err) {
+      resetError = err
+    }
 
     if (resetError) {
-      setError(resetError.message)
+      setError(authErrorMessage(resetError))
       setLoading(false)
       return
     }
@@ -40,8 +46,8 @@ export default function ForgotPasswordForm() {
         <div>
           <p className="text-sm font-medium text-ink">Check your email</p>
           <p className="text-sm text-ink-3 mt-1">
-            We sent a reset link to <span className="text-ink">{email}</span>.
-            It expires in 1 hour.
+            If an account uses <span className="text-ink">{email.trim()}</span>, a reset link
+            is on its way. Open it in this browser. It expires in 1 hour.
           </p>
         </div>
         <a href="/login" className="block text-sm text-accent hover:underline">

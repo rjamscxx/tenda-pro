@@ -3,40 +3,111 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { authErrorMessage, isNetworkError, linkErrorFromUrl, NETWORK_MESSAGE } from '@/lib/auth-errors'
 
 export default function ResetPasswordForm() {
   const router = useRouter()
   const [password, setPassword]     = useState('')
   const [showPass, setShowPass]     = useState(false)
   const [ready, setReady]           = useState(false)
+  // Set when the link can't be used (expired, already used, opened in another
+  // browser, or the sign-in service couldn't be reached).
+  const [linkProblem, setLinkProblem] = useState('')
   const [error, setError]           = useState('')
   const [loading, setLoading]       = useState(false)
 
-  // Supabase puts the recovery token in the URL hash.
-  // Auth state change fires with event=PASSWORD_RECOVERY once it's parsed.
+  // The reset email brings the person here with a one-time code. The browser
+  // client swaps it for a recovery session on load (PKCE), then fires
+  // PASSWORD_RECOVERY. We also accept a session that is already there, and we
+  // stop waiting after a while instead of spinning forever.
   useEffect(() => {
-    const supabase = createClient()
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') setReady(true)
-    })
-    return () => subscription.unsubscribe()
+    const fromUrl = linkErrorFromUrl(window.location.search, window.location.hash)
+    if (fromUrl) {
+      const t = window.setTimeout(() => setLinkProblem(fromUrl), 0)
+      return () => window.clearTimeout(t)
+    }
+
+    let done = false
+    const finish = (ok: boolean, problem = '') => {
+      if (done) return
+      done = true
+      if (ok) setReady(true)
+      else setLinkProblem(problem)
+    }
+
+    let unsubscribe = () => {}
+    try {
+      const supabase = createClient()
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY' || (session && event === 'SIGNED_IN')) finish(true)
+      })
+      unsubscribe = () => subscription.unsubscribe()
+      supabase.auth
+        .getSession()
+        .then(({ data, error: sessionError }) => {
+          if (data.session) finish(true)
+          else if (sessionError && isNetworkError(sessionError)) finish(false, NETWORK_MESSAGE)
+        })
+        .catch((err) => {
+          if (isNetworkError(err)) finish(false, NETWORK_MESSAGE)
+        })
+    } catch (err) {
+      finish(false, authErrorMessage(err))
+    }
+
+    const timer = window.setTimeout(
+      () =>
+        finish(
+          false,
+          'This reset link has expired, was already used, or was opened in a different browser. Request a new one and open it on this device.',
+        ),
+      10_000,
+    )
+    return () => {
+      window.clearTimeout(timer)
+      unsubscribe()
+    }
   }, [])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters.')
+      return
+    }
     setLoading(true)
     setError('')
 
-    const supabase = createClient()
-    const { error: updateError } = await supabase.auth.updateUser({ password })
+    let updateError: unknown = null
+    try {
+      const supabase = createClient()
+      ;({ error: updateError } = await supabase.auth.updateUser({ password }))
+    } catch (err) {
+      updateError = err
+    }
 
     if (updateError) {
-      setError(updateError.message)
+      setError(authErrorMessage(updateError))
       setLoading(false)
       return
     }
 
+    router.refresh()
     router.push('/dashboard')
+  }
+
+  if (linkProblem) {
+    return (
+      <div className="space-y-4 text-center py-2">
+        <p className="text-sm text-ink">{linkProblem}</p>
+        <a href="/forgot-password" className="inline-block w-full py-2.5 btn-primary rounded-lg text-sm font-semibold">
+          Request a new link
+        </a>
+        <a href="/login" className="block text-sm text-ink-3 hover:text-ink">
+          Back to sign in
+        </a>
+      </div>
+    )
   }
 
   if (!ready) {
